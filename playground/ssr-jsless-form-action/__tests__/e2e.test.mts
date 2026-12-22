@@ -45,6 +45,26 @@ testDevAndDeploy(
 );
 
 testDevAndDeploy(
+  "runs a server-function form action without JavaScript under the starter's common headers",
+  async ({ page, url }) => {
+    await page.setJavaScriptEnabled(false);
+    await page.goto(new URL("/common-headers", url).href);
+    await page.type('textarea[name="text"]', "A common-headers answer");
+
+    const [response] = await Promise.all([
+      page.waitForNavigation({ waitUntil: "networkidle0" }),
+      page.click('#direct-answer button[type="submit"]'),
+    ]);
+
+    expect(response?.request().headers()["origin"]).toBe(new URL(url).origin);
+    expect(response?.status()).toBe(200);
+    expect(
+      await page.$eval("#answer-result", (element) => element.textContent),
+    ).toBe("The server function ran with: A common-headers answer");
+  },
+);
+
+testDevAndDeploy(
   "runs a bound form without JavaScript",
   async ({ page, url }) => {
     await page.setJavaScriptEnabled(false);
