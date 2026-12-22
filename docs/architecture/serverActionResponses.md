@@ -40,6 +40,8 @@ On the client, the transport layer receives the RSC payload and materializes the
 
 If a response abstraction is found with a [3xx redirect status code](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Redirections) and a `location` header, the framework automatically performs the redirect using `window.location.href`.
 
+A redirect is ignored if client navigation has moved to a different page since the server function was called. See [the transport's stale-response guard](./clientNavigationPending.md#the-transports-stale-response-guard).
+
 ### 3. Interception (`onActionResponse`)
 
 To provide developers with flexibility, `initClient` accepts an optional `onActionResponse` callback. This hook is fired whenever a response abstraction is found in an action result. Return `true` to signal that the response has been handled and default behavior (e.g. redirects) should be skipped.

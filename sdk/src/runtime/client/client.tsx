@@ -42,10 +42,15 @@ export type {
 } from "./navigationState.js";
 export type { ActionResponseData, RscPayloadMeta } from "./types";
 
-import { getCachedNavigationResponse } from "./navigationCache.js";
+import {
+  getCachedNavigationResponse,
+  onNavigationCommit,
+} from "./navigationCache.js";
 import { NavigationPayloadProvider } from "./navigationPending.js";
 import {
   abortPendingNavigation,
+  getLatestNavigationId,
+  hasNavigatedAwayFrom,
   isPendingNavigationCommit,
   isSameNavigationDocumentUrl,
 } from "./navigationState.js";
@@ -68,6 +73,7 @@ export const fetchTransport: Transport = (transportContext) => {
     method: "GET" | "POST" = "POST",
   ): Promise<Result | undefined> => {
     const pageUrl = new URL(window.location.href);
+    const navigationId = getLatestNavigationId();
     const url = new URL(pageUrl.href);
     url.searchParams.set("__rsc", "");
 
@@ -134,17 +140,46 @@ export const fetchTransport: Transport = (transportContext) => {
       return true;
     };
 
+    // context(vhespanha, 22 Dec 2026): A server function's response is late when
+    // client navigation has moved to a different page since the call. This does
+    // not compare against `window.location`: an app may update the URL itself
+    // with the History API while the call is in flight, and it still needs the
+    // re-render.
+    const isLateServerFunctionResponse = () =>
+      isAction && hasNavigatedAwayFrom(pageUrl, navigationId);
+
+    // Pages prefetched while the server function ran may show data from before it
+    // finished. Committing its re-render would have retired them.
+    const retirePrefetchedPages = () =>
+      onNavigationCommit(undefined, (globalThis as any).__rsc_cacheStorage);
+
+    const commitPayload = (streamData: Promise<RscActionResponse<Result>>) => {
+      if (isLateServerFunctionResponse()) {
+        retirePrefetchedPages();
+        return;
+      }
+
+      transportContext.setRscPayload(streamData, {
+        source,
+        href: pageUrl.href,
+      });
+    };
+
     const processActionResponse = (rawActionResult: any) => {
       if (isActionResponse(rawActionResult)) {
         const actionResponse = rawActionResult.__rw_action_response;
+        const location = actionResponse.headers["location"];
+        const isRedirect =
+          actionResponse.status >= 300 && actionResponse.status < 400;
+
+        if (location && isRedirect && isLateServerFunctionResponse()) {
+          return undefined;
+        }
+
         const handledByHook =
           transportContext.onActionResponse?.(actionResponse) === true;
 
         if (!handledByHook) {
-          const location = actionResponse.headers["location"];
-          const isRedirect =
-            actionResponse.status >= 300 && actionResponse.status < 400;
-
           if (location && isRedirect) {
             window.location.href = location;
             return undefined;
@@ -163,13 +198,30 @@ export const fetchTransport: Transport = (transportContext) => {
       return rawActionResult as Result;
     };
 
-    // If there's a response handler, check the response first
-    if (transportContext.handleResponse) {
-      const response = await fetchPromise;
-      if (discardStaleNavigationResponse()) {
-        return undefined as any;
+    const response = await fetchPromise;
+    if (discardStaleNavigationResponse()) {
+      return undefined as any;
+    }
+
+    // `handleResponse` would reload or redirect the page the user has since
+    // navigated to. Reject instead, so the caller does not take the failure for
+    // success. The status of a redirected request is always 0 here, because
+    // `redirect: "manual"` hides it.
+    if (!response.ok && isLateServerFunctionResponse()) {
+      // The server function may have written data before the request failed.
+      if (source === "action") {
+        retirePrefetchedPages();
       }
 
+      throw new Error(
+        response.type === "opaqueredirect"
+          ? "Server function request was redirected"
+          : `Server function request failed with status ${response.status}`,
+      );
+    }
+
+    // If there's a response handler, check the response first
+    if (transportContext.handleResponse) {
       const shouldContinue = transportContext.handleResponse(response);
       if (!shouldContinue) {
         return undefined as any;
@@ -185,10 +237,7 @@ export const fetchTransport: Transport = (transportContext) => {
           return undefined as any;
         }
 
-        transportContext.setRscPayload(streamData, {
-          source,
-          href: pageUrl.href,
-        });
+        commitPayload(streamData);
       }
       const result = await streamData;
       return processActionResponse(
@@ -197,11 +246,6 @@ export const fetchTransport: Transport = (transportContext) => {
     }
 
     // Original behavior when no handler is present
-    const response = await fetchPromise;
-    if (discardStaleNavigationResponse()) {
-      return undefined as any;
-    }
-
     const location = response.headers.get("Location");
 
     if (response.status >= 300 && response.status < 400 && location) {
@@ -218,10 +262,7 @@ export const fetchTransport: Transport = (transportContext) => {
         return undefined as any;
       }
 
-      transportContext.setRscPayload(streamData, {
-        source,
-        href: pageUrl.href,
-      });
+      commitPayload(streamData);
     }
     const result = await streamData;
     return processActionResponse(
@@ -248,7 +289,9 @@ export const fetchTransport: Transport = (transportContext) => {
  * @param onHydrated - Callback invoked after a new RSC payload has been committed on the client
  * @param onActionResponse - Optional hook invoked when an action returns a Response;
  *                           return true to signal that the response has been handled and
- *                           default behaviour (e.g. redirects) should be skipped
+ *                           default behaviour (e.g. redirects) should be skipped.
+ *                           Not called for a redirect that arrives after client navigation
+ *                           has moved to a different page
  * @param onModuleNotFound - Opts into recovery when a client module is absent from the
  *                           current tab's lookup or its dynamic import cannot load. Use
  *                           `"reloadWhenReady"` for the built-in behavior, or a callback

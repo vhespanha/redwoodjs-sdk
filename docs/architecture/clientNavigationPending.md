@@ -81,6 +81,18 @@ When a navigation response returns, the transport checks whether the browser is 
 
 If the discarded response belongs to the active pending navigation, the pending promise is resolved so Suspense does not wait forever.
 
+Server function responses have their own guard. Each one carries a re-render of the page the function was called from, so it is late when client navigation has moved to a different page since the call. The transport decides this from the navigation state store, not from `window.location`: an app may change the URL with `history.pushState` or `history.replaceState` while a server function runs, and it still needs the re-render.
+
+For a late server function response, the transport:
+
+- does not commit the re-render;
+- retires prefetched pages, even if the request failed, because they may show data from before the server function finished;
+- does not follow a redirect the server function returned or pass it to `onActionResponse`, and resolves the call with `undefined`;
+- rejects the call if the request itself failed or was redirected before the server function ran (for example by middleware), without calling `handleResponse`, which would reload the page the user is now on;
+- otherwise settles the call as usual, so the caller still gets its result or error.
+
+The page the user moved to is not refreshed, so it may show data from before the server function finished. The realtime transport does not apply this guard.
+
 ### Commit means "visible", not "fetched"
 
 The client runtime stores both the RSC payload promise and its metadata in component state. After the payload commits, a React effect forwards the metadata to `onHydrated`. This is what makes the commit signal mean "visible React tree committed" instead of "fetch finished": the resolution of a pending navigation is downstream of the actual render commit, not of the network. (Navigation payloads commit as non-interruptible updates — see [Client Navigation Commit Integrity](./clientNavigationCommitIntegrity.md).)
@@ -148,6 +160,7 @@ If metadata is omitted, `onHydrated` falls back to the historical behavior and t
 - A pending navigation resolves when it commits, is superseded, is aborted, is redirected away, or — if the opt-in commit watchdog is enabled — its watchdog times out (see [Client Navigation Commit Integrity](./clientNavigationCommitIntegrity.md)).
 - A navigation response may only update the tree if it still matches the current browser document URL.
 - Hash-only changes do not make an RSC navigation response stale.
+- A server function's re-render or redirect must not replace a different page the user has since navigated to.
 - Action payload commits do not resolve navigation pending state.
 - Stale or redirected responses must not leave the pending promise unresolved.
 - The matching new payload must be allowed to render through `NavigationPending`; otherwise the boundary would block the update it is waiting for.
