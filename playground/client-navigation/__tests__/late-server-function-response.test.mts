@@ -187,40 +187,67 @@ testDevAndDeploy(
   },
 );
 
+async function expectPrefetchedPagesRetired(
+  page: Page,
+  url: string,
+  release: (request: HTTPRequest) => Promise<void>,
+  outcome: string,
+) {
+  await openPage(page, url);
+  const request = await callAndHold(page, "#save");
+  // The home page prefetches /about.
+  await page.click("#late-response-home-link");
+  await expectHeading(page, "Hello World");
+  await poll(async () => {
+    const isCached = await page.evaluate(async () => {
+      for (const name of await caches.keys()) {
+        const requests = await (await caches.open(name)).keys();
+        if (requests.some(({ url }) => new URL(url).pathname === "/about")) {
+          return true;
+        }
+      }
+      return false;
+    });
+    expect(isCached).toBe(true);
+    return true;
+  });
+
+  await release(request);
+  await expectOutcome(page, outcome);
+
+  let fetchedAbout = false;
+  page.on("request", (navigationRequest) => {
+    if (new URL(navigationRequest.url()).pathname === "/about") {
+      fetchedAbout = true;
+    }
+  });
+  await page.click("#about-link");
+  await expectHeading(page, "About Page");
+  expect(fetchedAbout).toBe(true);
+}
+
 testDevAndDeploy(
   "a late response retires pages prefetched before it arrived",
   async ({ page, url }) => {
-    await openPage(page, url);
-    const request = await callAndHold(page, "#save");
-    // The home page prefetches /about.
-    await page.click("#late-response-home-link");
-    await expectHeading(page, "Hello World");
-    await poll(async () => {
-      const isCached = await page.evaluate(async () => {
-        for (const name of await caches.keys()) {
-          const requests = await (await caches.open(name)).keys();
-          if (requests.some(({ url }) => new URL(url).pathname === "/about")) {
-            return true;
-          }
-        }
-        return false;
-      });
-      expect(isCached).toBe(true);
-      return true;
-    });
+    await expectPrefetchedPagesRetired(
+      page,
+      url,
+      (request) => request.continue(),
+      "resolved: save result",
+    );
+  },
+);
 
-    await request.continue();
-    await expectOutcome(page, "resolved: save result");
-
-    let fetchedAbout = false;
-    page.on("request", (navigationRequest) => {
-      if (new URL(navigationRequest.url()).pathname === "/about") {
-        fetchedAbout = true;
-      }
-    });
-    await page.click("#about-link");
-    await expectHeading(page, "About Page");
-    expect(fetchedAbout).toBe(true);
+// The server function may have written data before the request failed.
+testDevAndDeploy(
+  "a late failed request retires pages prefetched before it arrived",
+  async ({ page, url }) => {
+    await expectPrefetchedPagesRetired(
+      page,
+      url,
+      (request) => request.respond({ status: 500 }),
+      "rejected: Server function request failed with status 500",
+    );
   },
 );
 
