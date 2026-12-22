@@ -10,6 +10,10 @@ export function LateResponse({ ctx }: RequestInfo) {
       <a href="/about" id="late-response-about-link">
         Go to About Page
       </a>
+      <br />
+      <a href="/" id="late-response-home-link">
+        Go to Home Page
+      </a>
     </div>
   );
 }

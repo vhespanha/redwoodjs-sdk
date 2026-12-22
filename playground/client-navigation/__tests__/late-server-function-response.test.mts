@@ -1,5 +1,4 @@
 import {
-  type HTTPRequest,
   type Page,
   poll,
   setupPlaygroundEnvironment,
@@ -9,6 +8,8 @@ import {
 import { expect } from "vitest";
 
 setupPlaygroundEnvironment(import.meta.url);
+
+type HTTPRequest = Awaited<ReturnType<Page["waitForRequest"]>>;
 
 // Regression tests for https://github.com/redwoodjs/sdk/issues/1318.
 // A server function's response carries a re-render of the page it was called
@@ -100,7 +101,7 @@ testDevAndDeploy(
     await page.evaluate(() => {
       const link = document.createElement("a");
       link.href = "/late-response";
-      document.body.append(link);
+      document.body.appendChild(link);
       link.click();
     });
     await expectHeading(page, "Late Response Page");
@@ -169,6 +170,43 @@ testDevAndDeploy(
     expect(errors.join("\n")).toContain(
       "[rwsdk] server function request failed with status 500",
     );
+  },
+);
+
+testDevAndDeploy(
+  "a late response retires pages prefetched before it arrived",
+  async ({ page, url }) => {
+    await openPage(page, url);
+    const request = await callAndHold(page, "#save");
+    // The home page prefetches /about.
+    await page.click("#late-response-home-link");
+    await expectHeading(page, "Hello World");
+    await poll(async () => {
+      const isCached = await page.evaluate(async () => {
+        for (const name of await caches.keys()) {
+          const requests = await (await caches.open(name)).keys();
+          if (requests.some(({ url }) => new URL(url).pathname === "/about")) {
+            return true;
+          }
+        }
+        return false;
+      });
+      expect(isCached).toBe(true);
+      return true;
+    });
+
+    await request.continue();
+    await expectOutcome(page, "resolved: save result");
+
+    let fetchedAbout = false;
+    page.on("request", (navigationRequest) => {
+      if (new URL(navigationRequest.url()).pathname === "/about") {
+        fetchedAbout = true;
+      }
+    });
+    await page.click("#about-link");
+    await expectHeading(page, "About Page");
+    expect(fetchedAbout).toBe(true);
   },
 );
 

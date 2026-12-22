@@ -254,7 +254,7 @@ export function hasNavigatedAwayFrom(
   navigationId: number,
 ) {
   return (
-    getLatestNavigationId() !== navigationId &&
+    getLatestNavigationId() > navigationId &&
     !isSameNavigationDocumentUrl(
       pageUrl,
       pendingNavigation?.pendingUrl ?? currentUrl,

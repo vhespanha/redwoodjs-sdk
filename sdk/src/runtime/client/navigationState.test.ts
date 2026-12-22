@@ -129,6 +129,16 @@ describe("hasNavigatedAwayFrom", () => {
     expect(hasNavigatedAwayFrom(pageUrl, navigationId)).toBe(false);
   });
 
+  it("is false when the navigation the call was made during is aborted", () => {
+    beginPendingNavigation("http://localhost/message");
+    const navigationId = getLatestNavigationId();
+    abortPendingNavigation();
+
+    expect(hasNavigatedAwayFrom("http://localhost/message", navigationId)).toBe(
+      false,
+    );
+  });
+
   it("is false after navigating away and back", () => {
     const navigationId = getLatestNavigationId();
     beginPendingNavigation("http://localhost/message");
