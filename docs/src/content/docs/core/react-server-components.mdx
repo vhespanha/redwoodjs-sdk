@@ -207,11 +207,13 @@ Context is a way to share data globally between server components on a per-reque
 
 ### Returning Responses
 
-Server Functions can return standard `Response` objects, which is particularly useful for performing redirects or setting custom headers after an action completes.
+Server Functions can return standard `Response` objects, which is particularly useful for performing redirects after an action completes.
 
-When a `Response` is returned, RedwoodSDK automatically handles it:
+A returned `Response` is not sent to the browser as the HTTP response. RedwoodSDK passes its status and `Location` header to the client, and drops its other headers and its body:
 - **Redirects:** If the response has a 3xx status code and a `Location` header, the client will automatically redirect.
-- **Custom Responses:** Other response types are also supported, and their metadata (status, headers) is made available on the client.
+- **Other responses:** The status and `Location` header are passed to [`onActionResponse`](#intercepting-action-responses) on the client.
+
+To set a cookie or another response header, use `requestInfo.response` instead. See [Setting cookies](#setting-cookies).
 
 ```tsx title="src/pages/todos/functions.tsx"
 "use server";
@@ -240,6 +242,71 @@ initClient({
   },
 });
 ```
+
+### Setting cookies
+
+A server function sets cookies and other response headers through `requestInfo.response`. RedwoodSDK runs the server function before it renders the page, and the page response it sends back carries these headers. This works both when JavaScript calls the server function and when a form is [submitted without JavaScript](#submitting-forms-without-javascript).
+
+Use `headers.append` for `Set-Cookie`, so that setting a second cookie does not replace the first.
+
+```tsx title="src/app/pages/signIn/functions.ts"
+"use server";
+
+import { requestInfo } from "rwsdk/worker";
+import { createSession, verifyCredentials } from "@/lib/auth"; // Hypothetical auth utilities
+
+export async function signIn(formData: FormData) {
+  const user = await verifyCredentials(
+    formData.get("email"),
+    formData.get("password"),
+  );
+  if (!user) {
+    return; // The page renders the form again
+  }
+
+  const session = await createSession(user.id);
+  requestInfo.response.headers.append( // [!code highlight]
+    "Set-Cookie", // [!code highlight]
+    `session=${session.id}; Path=/; HttpOnly; Secure; SameSite=Lax`, // [!code highlight]
+  ); // [!code highlight]
+  requestInfo.ctx.user = user;
+}
+```
+
+```tsx title="src/app/pages/signIn/SignInPage.tsx"
+import type { RequestInfo } from "rwsdk/worker";
+import { signIn } from "./functions";
+
+export function SignInPage({ ctx }: RequestInfo) {
+  if (ctx.user) {
+    return <p>Signed in as {ctx.user.email}.</p>;
+  }
+
+  return (
+    <form action={signIn}>
+      <input type="email" name="email" required />
+      <input type="password" name="password" required />
+      <button type="submit">Sign in</button>
+    </form>
+  );
+}
+```
+
+Register the page with `route("/sign-in", SignInPage)` so that it also handles the form's POST. Without JavaScript, the browser posts the form to `/sign-in`, and RedwoodSDK runs `signIn` and returns the page with the `Set-Cookie` header. With JavaScript, the same header arrives on the HTTP response to the server function call.
+
+The page is rendered in the same request, after `signIn` has run, so it sees the `ctx.user` that `signIn` set. On later requests, read the session cookie in middleware and populate `ctx.user` there, as shown in [Authentication](/core/authentication/#populate-ctx-with-middleware).
+
+<Aside type="caution" title="Cookies on a returned Response are dropped">
+  A `Set-Cookie` header on a `Response` returned from a server function never
+  reaches the browser. See [Returning Responses](#returning-responses).
+</Aside>
+
+<Aside type="note" title="Realtime">
+  With [`initRealtimeClient`](/legacy/realtime/), server function calls go over
+  a WebSocket instead of HTTP, so headers set on `requestInfo.response` don't
+  reach the browser. Set cookies from a form submitted without JavaScript, or
+  from a route that handles a regular HTTP request.
+</Aside>
 
 
 ## Advanced usage
