@@ -151,25 +151,39 @@ testDevAndDeploy(
 );
 
 testDevAndDeploy(
-  "a late failed request is logged instead of reloading the page",
+  "a late failed request rejects instead of reloading the page",
   async ({ page, url }) => {
-    const errors: string[] = [];
-    page.on("console", (message) => {
-      if (message.type() === "error") {
-        errors.push(message.text());
-      }
-    });
     await openPage(page, url);
     const request = await callAndHold(page, "#save");
     await goToAbout(page);
 
     await request.respond({ status: 500, body: "Internal Server Error" });
 
-    await expectOutcome(page, "resolved: undefined");
-    await expectStillOnAbout(page);
-    expect(errors.join("\n")).toContain(
-      "[rwsdk] server function request failed with status 500",
+    await expectOutcome(
+      page,
+      "rejected: Server function request failed with status 500",
     );
+    await expectStillOnAbout(page);
+  },
+);
+
+testDevAndDeploy(
+  "a late request redirected before the server function ran rejects",
+  async ({ page, url }) => {
+    await openPage(page, url);
+    const request = await callAndHold(page, "#save");
+    await goToAbout(page);
+
+    await request.respond({
+      status: 302,
+      headers: { Location: "/list?v=b" },
+    });
+
+    await expectOutcome(
+      page,
+      "rejected: Server function request was redirected",
+    );
+    await expectStillOnAbout(page);
   },
 );
 

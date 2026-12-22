@@ -200,13 +200,16 @@ export const fetchTransport: Transport = (transportContext) => {
       return undefined as any;
     }
 
-    // Handling this failure would reload or redirect the page the user has
-    // since navigated to.
+    // `handleResponse` would reload or redirect the page the user has since
+    // navigated to. Reject instead, so the caller does not take the failure for
+    // success. The status of a redirected request is always 0 here, because
+    // `redirect: "manual"` hides it.
     if (!response.ok && isLateServerFunctionResponse()) {
-      console.error(
-        `[rwsdk] server function request failed with status ${response.status} after navigating away from ${pageUrl.href}`,
+      throw new Error(
+        response.type === "opaqueredirect"
+          ? "Server function request was redirected"
+          : `Server function request failed with status ${response.status}`,
       );
-      return undefined as any;
     }
 
     // If there's a response handler, check the response first
