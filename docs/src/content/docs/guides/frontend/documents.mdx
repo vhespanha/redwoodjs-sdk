@@ -47,6 +47,44 @@ In RedwoodSDK, Document components give you complete control over the HTML struc
     ```
 </Steps>
 
+## The Hydration Root
+
+RedwoodSDK renders your page inside a `<div id="hydrate-root">` element and passes it to your Document as part of `children`, together with a small inline script and the stylesheet and module preload links it injects. React moves those links into `<head>`. With the Document above, the rendered `<body>` looks like this:
+
+```html
+<body>
+  <script>/* RedwoodSDK client context */</script>
+  <div id="hydrate-root">
+    <!-- your page -->
+    <div id="rwsdk-app-end"></div>
+  </div>
+  <script>import("/src/client.tsx")</script>
+</body>
+```
+
+On the client, React hydrates into `#hydrate-root`, so your Document must render `children`. The empty `#rwsdk-app-end` element after your page is a marker RedwoodSDK uses while streaming. Leave it in place, and keep in mind that it is the last child of `#hydrate-root`, not your page.
+
+Because `#hydrate-root` sits between `<body>` and your page, it is part of the CSS height chain. App-shell layouts that give `html` and `body` `height: 100%` and expect the page to fill the viewport (for example, so that inner panes scroll on their own) lose the height there. Pass it on to `#hydrate-root`, and let your page's root element fill it:
+
+```css title="src/app/styles.css"
+html,
+body,
+#hydrate-root {
+  height: 100%;
+}
+
+#hydrate-root {
+  display: flex;
+  flex-direction: column;
+}
+
+/* your page's root element */
+.app-shell {
+  flex: 1;
+  min-height: 0;
+}
+```
+
 ## Multiple Document Types
 
 One of the most powerful features of RedwoodSDK is the ability to use different Document components for different routes.
