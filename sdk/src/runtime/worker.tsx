@@ -14,6 +14,7 @@ import {
 } from "./requestInfo/worker";
 
 import { ssrWebpackRequire } from "./imports/worker";
+import { serveAssetRequest } from "./lib/assets";
 import { Route, defineRoutes } from "./lib/router";
 import type { RwContext } from "./lib/types.js";
 import { generateNonce } from "./lib/utils";
@@ -78,10 +79,9 @@ export const defineApp = <
       // context(justinvdm, 5 Feb 2025): Serve assets requests using the assets service binding
       // todo(justinvdm, 5 Feb 2025): Find a way to avoid this so asset requests are served directly
       // rather than first needing to go through the worker
-      if (request.url.includes("/assets/")) {
-        const url = new URL(request.url);
-        url.pathname = url.pathname.slice("/assets/".length);
-        return env.ASSETS.fetch(new Request(url.toString(), request));
+      const assetResponse = serveAssetRequest(request, env);
+      if (assetResponse) {
+        return assetResponse;
       } else if (
         import.meta.env.VITE_IS_DEV_SERVER &&
         new URL(request.url).pathname === "/__worker-run"

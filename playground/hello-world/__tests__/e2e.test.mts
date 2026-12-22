@@ -14,3 +14,18 @@ testDevAndDeploy("renders Hello World", async ({ page, url }) => {
     return true;
   });
 });
+
+testDevAndDeploy(
+  "renders the page when the query string contains /assets/",
+  async ({ page, url }) => {
+    const response = await page.goto(new URL("/?q=/assets/x", url).toString());
+
+    expect(response?.status()).toBe(200);
+
+    await poll(async () => {
+      const content = await page.content();
+      expect(content).toContain("Hello World");
+      return true;
+    });
+  },
+);
