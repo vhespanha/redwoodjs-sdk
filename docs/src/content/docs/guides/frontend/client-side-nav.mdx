@@ -48,6 +48,22 @@ Only internal links are intercepted: RedwoodSDK will only handle links pointing 
 
 Middleware still runs: Every navigation hits your server again — so auth checks, headers, and streaming behavior remain intact.
 
+The URL changes before the new page renders: RedwoodSDK pushes the new history entry first, then fetches the page's RSC payload from that URL. Until the payload commits, `window.location` already points at the new page while the previous page is still on screen. Back and forward navigations work the same way: the browser changes the URL, then RedwoodSDK fetches the page.
+
+### Testing client-side navigation
+
+Because the URL changes first, waiting for the URL in an end-to-end test does not mean the new page has rendered. Playwright treats a History API URL change as a navigation, so `page.waitForURL()` can resolve while the previous page's content is still in the DOM. Wait for an element that only the new page renders instead:
+
+```ts title="tests/navigation.spec.ts"
+await page.getByRole("link", { name: "About" }).click();
+
+// Can resolve before the About page renders:
+await page.waitForURL("**/about");
+
+// Waits until the About page is on screen:
+await expect(page.getByRole("heading", { name: "About" })).toBeVisible();
+```
+
 ## Showing Loading UI During Pending Navigation
 
 Client-side navigation updates the URL before the new RSC tree commits. If a
