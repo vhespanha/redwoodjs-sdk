@@ -42,7 +42,7 @@ One agent, one ticket. Each step ends on its **done when**.
 6. **Commit.** Conventional commits in upstream's style (`fix(runtime): …`, `feat(client): …`, `docs: …`).
    Done when: `git diff --stat origin/main...HEAD` lists only files of this ticket.
 7. **Hand over for approval.**
-   - PR lanes: `git push -u origin t/<n>-<slug>`, then `gh pr create --base main --head t/<n>-<slug>` with the title it will carry upstream and a body written with `/pr`, plus a `## Verification` list of the exact commands run (CONTRIBUTING.md asks for it). The body goes upstream verbatim: write it for RedwoodSDK maintainers, self-contained, with no fork or raingear references. Put `Fork ticket: #<n>` as the body's last line; promotion strips it.
+   - PR lanes: `git push -u origin t/<n>-<slug>`, then `gh pr create -R vhespanha/redwoodjs-sdk --base main --head t/<n>-<slug>` with the title it will carry upstream and a body written with `/pr`, plus a `## Verification` list of the exact commands run (CONTRIBUTING.md asks for it). The body goes upstream verbatim: write it for RedwoodSDK maintainers, self-contained, with no fork or raingear references. Put `Fork ticket: #<n>` as the body's last line; promotion strips it.
    - `lane:issue+pr`: also comment the upstream issue draft on the PR. `lane:issue`: comment it on the ticket. Start the comment with `<!-- upstream-issue-draft -->`, then `# <title>`, then: what happens, minimal repro, expected vs actual, `rwsdk` version/commit, suggested fix.
    - Label the ticket (and PR) `awaiting-approval`, remove `in-progress`.
    Done when: the ticket shows `awaiting-approval` and links its PR or draft.
