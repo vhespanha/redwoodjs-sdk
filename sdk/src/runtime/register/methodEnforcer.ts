@@ -3,6 +3,8 @@
 // (virtual module lookup, react-server-dom-webpack), so we accept them as injected
 // dependencies. worker.ts passes the real implementations; tests pass fakes.
 
+import { isRedirectSignal } from "../redirect.js";
+
 type GetServerModuleExport = (actionId: string) => Promise<unknown>;
 
 type DecodeReply = (
@@ -187,7 +189,7 @@ export async function rscActionHandler(
       return methodError;
     }
 
-    const result = await action();
+    const result = await invokeAction(() => action());
     await onNativeActionResult?.(result, nativeFormAction.formData);
     return result;
   }
@@ -228,5 +230,21 @@ export async function rscActionHandler(
     return methodError;
   }
 
-  return action(...args);
+  return invokeAction(() => action(...args));
+}
+
+// context(vhespanha, 2026-12-22): redirect() throws so that code after it does
+// not run. Catch it here and make it the server function's result, so both
+// client calls and native form actions handle it like a returned redirect,
+// and except handlers never see it as an error. Other thrown values, including
+// Responses the app throws itself, propagate as before.
+async function invokeAction(invoke: () => unknown): Promise<unknown> {
+  try {
+    return await invoke();
+  } catch (error) {
+    if (isRedirectSignal(error)) {
+      return error;
+    }
+    throw error;
+  }
 }
