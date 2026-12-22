@@ -11,6 +11,7 @@ This playground demonstrates client-side navigation features in RedwoodSDK.
   - Each page has an async server component wrapped in a `React.Suspense` boundary with a "skeleton" loading state.
   - Navigation between these pages exercises the `tee()`-based streaming implementation in the client runtime, ensuring that the browser doesn't deadlock when one branch of a tee'd stream isn't immediately consumed.
   - **Note on identical structures**: If you are navigating between routes that share an identical component structure (e.g., using the same Page component for different paths), you must provide a unique `key` to your `Suspense` boundaries (e.g., `<Suspense key={path} ...>`). This ensures React treats it as a new boundary and correctly shows the fallback UI during the transition.
+- **Late response page (`/late-response`)**: Calls server functions whose responses arrive after the user has navigated to another page. `__tests__/late-server-function-response.test.mts` verifies that they do not replace that page.
 
 End-to-end tests in `__tests__/e2e.test.mts` verify that:
 

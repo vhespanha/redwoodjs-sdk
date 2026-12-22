@@ -120,6 +120,7 @@ function armNavigationTimeout(pending: PendingNavigationInternal) {
 }
 
 let nextNavigationId = 0;
+let committedNavigationId = 0;
 let currentUrl = readWindowUrl();
 let pendingNavigation: PendingNavigationInternal | null = null;
 let snapshot = createSnapshot();
@@ -236,6 +237,31 @@ export function isPendingNavigationCommit(href?: string | URL) {
   return isSameNavigationDocumentUrl(href, pendingNavigation.pendingUrl);
 }
 
+/**
+ * Identifies the client navigation the user is on: the pending one, or else
+ * the last one that committed. Aborted navigations do not count.
+ */
+export function getLatestNavigationId() {
+  return pendingNavigation?.id ?? committedNavigationId;
+}
+
+/**
+ * Whether client navigation has moved from `pageUrl` to a different page since
+ * `getLatestNavigationId()` returned `navigationId`.
+ */
+export function hasNavigatedAwayFrom(
+  pageUrl: string | URL,
+  navigationId: number,
+) {
+  return (
+    getLatestNavigationId() !== navigationId &&
+    !isSameNavigationDocumentUrl(
+      pageUrl,
+      pendingNavigation?.pendingUrl ?? currentUrl,
+    )
+  );
+}
+
 export function commitPendingNavigation(href?: string | URL) {
   if (!isPendingNavigationCommit(href)) {
     return false;
@@ -244,6 +270,7 @@ export function commitPendingNavigation(href?: string | URL) {
   const committedNavigation = pendingNavigation!;
   pendingNavigation = null;
   currentUrl = cloneUrl(committedNavigation.pendingUrl);
+  committedNavigationId = committedNavigation.id;
 
   clearNavigationTimeout();
   updateSnapshot();
@@ -281,6 +308,7 @@ export function resetNavigationStateForTests(href = "http://localhost/") {
   pendingNavigation?.resolve();
   pendingNavigation = null;
   nextNavigationId = 0;
+  committedNavigationId = 0;
   currentUrl = new URL(href);
   updateSnapshot();
   notifyListeners();
