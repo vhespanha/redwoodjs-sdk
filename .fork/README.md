@@ -6,7 +6,7 @@ This checkout is a fork of `redwoodjs/sdk`. Agents work **tickets** here; work r
 
 - Remotes: `origin` = the fork. `upstream` = `redwoodjs/sdk`, fetch-only (push URL is `DISABLED`). Upstream PRs are opened from fork branches with `gh pr create -R redwoodjs/sdk --head vhespanha:<branch>`.
 - `upstream-main`: exact mirror of upstream `main`.
-- `main`: upstream plus **fork tooling**: `flake.nix`, `flake.lock`, `.fork/`, `docs/agents/`, and the fork section of `CLAUDE.md`. Fork tooling stays on the fork; an upstream PR contains only the ticket's own change.
+- `main`: upstream plus **fork tooling**: `flake.nix`, `flake.lock`, `.fork/`, `docs/agents/`, `GLOSSARY.md`, `docs/adr/`, and the Fork and Agent skills sections of `CLAUDE.md`. Fork tooling stays on the fork; an upstream PR contains only the ticket's own change.
 - Tickets: GitHub issues on the fork (`gh` defaults to the fork). Each carries a **lane** label and links its finding in `.fork/findings.md`, the primary source. Read that section in full before starting.
 
 | Lane | Deliverable for approval |
