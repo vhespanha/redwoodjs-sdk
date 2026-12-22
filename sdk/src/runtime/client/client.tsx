@@ -42,7 +42,10 @@ export type {
 } from "./navigationState.js";
 export type { ActionResponseData, RscPayloadMeta } from "./types";
 
-import { getCachedNavigationResponse } from "./navigationCache.js";
+import {
+  getCachedNavigationResponse,
+  onNavigationCommit,
+} from "./navigationCache.js";
 import { NavigationPayloadProvider } from "./navigationPending.js";
 import {
   abortPendingNavigation,
@@ -145,6 +148,20 @@ export const fetchTransport: Transport = (transportContext) => {
     const isLateServerFunctionResponse = () =>
       isAction && hasNavigatedAwayFrom(pageUrl, navigationId);
 
+    const commitPayload = (streamData: Promise<RscActionResponse<Result>>) => {
+      if (isLateServerFunctionResponse()) {
+        // Pages prefetched while the server function ran may show data from
+        // before it finished. Committing the re-render would have retired them.
+        onNavigationCommit(undefined, (globalThis as any).__rsc_cacheStorage);
+        return;
+      }
+
+      transportContext.setRscPayload(streamData, {
+        source,
+        href: pageUrl.href,
+      });
+    };
+
     const processActionResponse = (rawActionResult: any) => {
       if (isActionResponse(rawActionResult)) {
         const actionResponse = rawActionResult.__rw_action_response;
@@ -209,12 +226,7 @@ export const fetchTransport: Transport = (transportContext) => {
           return undefined as any;
         }
 
-        if (!isLateServerFunctionResponse()) {
-          transportContext.setRscPayload(streamData, {
-            source,
-            href: pageUrl.href,
-          });
-        }
+        commitPayload(streamData);
       }
       const result = await streamData;
       return processActionResponse(
@@ -239,12 +251,7 @@ export const fetchTransport: Transport = (transportContext) => {
         return undefined as any;
       }
 
-      if (!isLateServerFunctionResponse()) {
-        transportContext.setRscPayload(streamData, {
-          source,
-          href: pageUrl.href,
-        });
-      }
+      commitPayload(streamData);
     }
     const result = await streamData;
     return processActionResponse(
