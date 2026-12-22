@@ -8,8 +8,8 @@ Ticket numbers are the fork's GitHub issues. Run each agent from `~/projects/red
 claude "Read .fork/README.md, then work fork ticket #<n> following it, through to awaiting-approval."
 ```
 
-Ready now (no blockers): B1, B2, B3, F1, F2, F3, S1, S2, D1, D2, D3, D4.
-Blocked: F4 waits for F1; D5 waits for B2 and D1 (it links their outcome).
+Ready now (label `ready-for-agent`): #1 B1, #2 B2, #3 B3, #4 F1, #5 F2, #6 F3, #8 S1, #9 S2, #10 D1, #11 D2, #12 D3, #13 D4.
+Blocked (native GitHub blocking links): #7 F4 waits for #4 F1; #14 D5 waits for #2 B2 and #10 D1. When the blockers are approved, add `ready-for-agent` to them.
 B1, F2 and F3 all touch the client runtime (`client.ts`): expect a rebase on whichever lands second upstream.
 
 ## Review
