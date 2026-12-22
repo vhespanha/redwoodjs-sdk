@@ -14,8 +14,10 @@ export const setCommonHeaders =
     // Forces browser to use the declared content-type instead of trying to guess/sniff it
     response.headers.set("X-Content-Type-Options", "nosniff");
 
-    // Stops browsers from sending the referring webpage URL in HTTP headers
-    response.headers.set("Referrer-Policy", "no-referrer");
+    // Sends the referring URL only to this origin. Avoid "no-referrer": with it,
+    // browsers send `Origin: null` on form posts, so the Origin check on server
+    // functions rejects forms submitted without JavaScript.
+    response.headers.set("Referrer-Policy", "same-origin");
 
     // Explicitly disables access to specific browser features/APIs
     response.headers.set(
