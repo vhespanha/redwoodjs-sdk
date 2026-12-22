@@ -3,6 +3,7 @@ import { defineApp } from "rwsdk/worker";
 
 import { Document } from "@/app/Document";
 import { About } from "@/app/pages/About";
+import { ActionRedirect } from "@/app/pages/ActionRedirect";
 import { Home } from "@/app/pages/Home";
 import { List } from "@/app/pages/List";
 import { SuspensePageOne } from "@/app/pages/SuspensePageOne";
@@ -19,6 +20,7 @@ export default defineApp([
   render(Document, [
     route("/", Home),
     route("/about", About),
+    route("/action-redirect", ActionRedirect),
     route("/list", List),
     route("/orders", ({ request }) => {
       const nextUrl = new URL(request.url);

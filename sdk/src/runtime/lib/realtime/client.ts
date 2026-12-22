@@ -13,6 +13,8 @@ import { createFromReadableStream } from "react-server-dom-webpack/client.browse
 // prettier-ignore
 import { MESSAGE_TYPE } from "./shared";
 // prettier-ignore
+import { followActionRedirect } from "../../client/navigation";
+// prettier-ignore
 import {
 ActionChunkMessage,
 ActionErrorMessage,
@@ -189,7 +191,7 @@ export const realtimeTransport =
               actionResponse.status >= 300 && actionResponse.status < 400;
 
             if (location && isRedirect) {
-              window.location.href = location;
+              await followActionRedirect(location);
               return undefined;
             }
           }

@@ -243,6 +243,40 @@ export async function navigate(
 }
 
 /**
+ * Follows a redirect returned by a server function. Same-origin targets go
+ * through `navigate()`, so client state survives when client navigation is
+ * enabled (and it falls back to a document load when it is not). Other
+ * origins always get a document load. Resolves once the navigation settles.
+ */
+export async function followActionRedirect(location: string) {
+  const url = new URL(location, window.location.href);
+
+  // Other origins need a document load. So do targets with a fragment: links
+  // leave those to the browser too, so it scrolls to the anchor.
+  if (url.origin !== window.location.origin || url.hash) {
+    window.location.href = url.href;
+    return;
+  }
+
+  // The server function may have changed data that a prefetched payload still
+  // holds. Start a new cache generation so the redirect target is fetched.
+  onNavigationCommit(undefined, clientNavigationOptions.cacheStorage);
+
+  const href = url.pathname + url.search;
+
+  try {
+    await navigate(href, {
+      // A redirect back to the current page refreshes it, as a document
+      // load to the same URL would, without adding a history entry.
+      history: href === getLocationPathKey() ? "replace" : "push",
+      onNavigate: clientNavigationOptions.onNavigate,
+    });
+  } catch {
+    // navigate() already started recovery before rethrowing.
+  }
+}
+
+/**
  * Initializes client-side navigation for Single Page App (SPA) behavior.
  *
  * Intercepts clicks on internal links and fetches page content without full-page reloads.

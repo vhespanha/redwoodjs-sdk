@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  followActionRedirect,
   initClientNavigation,
   navigate,
   validateClickEvent,
@@ -369,6 +370,72 @@ describe("full-reload opt-out (data-reload and shouldIntercept)", () => {
     );
     expect(window.history.pushState).toHaveBeenCalled();
     expect((globalThis as any).__rsc_callServer).toHaveBeenCalled();
+  });
+
+  describe("followActionRedirect", () => {
+    beforeEach(() => {
+      (window as any).fetch = vi.fn();
+    });
+
+    it("navigates on the client to a same-origin target", async () => {
+      initClientNavigation();
+
+      await followActionRedirect("http://localhost/about");
+
+      expect(window.location.href).toBe("http://localhost/");
+      expect(window.history.pushState).toHaveBeenCalled();
+      expect((globalThis as any).__rsc_callServer).toHaveBeenCalledWith(
+        null,
+        null,
+        "navigation",
+      );
+    });
+
+    it("does a document load for another origin", async () => {
+      initClientNavigation();
+
+      await followActionRedirect("https://elsewhere.example/landing");
+
+      expect(window.location.href).toBe("https://elsewhere.example/landing");
+      expect((globalThis as any).__rsc_callServer).not.toHaveBeenCalled();
+    });
+
+    it("does a document load for a target with a fragment", async () => {
+      initClientNavigation();
+
+      await followActionRedirect("/post/1#comments");
+
+      expect(window.location.href).toBe("http://localhost/post/1#comments");
+      expect((globalThis as any).__rsc_callServer).not.toHaveBeenCalled();
+    });
+
+    it("replaces the history entry when redirecting to the current page", async () => {
+      initClientNavigation();
+
+      await followActionRedirect("/");
+
+      expect(window.history.replaceState).toHaveBeenCalled();
+      expect(window.history.pushState).not.toHaveBeenCalled();
+      expect((globalThis as any).__rsc_callServer).toHaveBeenCalled();
+    });
+
+    it("runs the onNavigate callback given to initClientNavigation", async () => {
+      const onNavigate = vi.fn();
+      initClientNavigation({ onNavigate });
+
+      await followActionRedirect("/about");
+
+      expect(onNavigate).toHaveBeenCalledOnce();
+    });
+
+    it("does a document load when shouldIntercept declines the target", async () => {
+      initClientNavigation({ shouldIntercept: () => false });
+
+      await followActionRedirect("/api/export.csv");
+
+      expect(window.location.href).toBe("/api/export.csv");
+      expect((globalThis as any).__rsc_callServer).not.toHaveBeenCalled();
+    });
   });
 });
 
