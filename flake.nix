@@ -34,10 +34,14 @@
             # Local CI (run-local-ci, formerly @redwoodjs/agent-ci) talks to the Docker API and
             # refuses DOCKER_HOST; it reads LOCAL_CI_DOCKER_HOST. Point it at rootless podman.
             _sock="''${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/podman/podman.sock"
-            if [ -z "''${LOCAL_CI_DOCKER_HOST:-}" ] && [ -S "$_sock" ]; then
-              export LOCAL_CI_DOCKER_HOST="unix://$_sock"
+            if [ -z "''${LOCAL_CI_DOCKER_HOST:-}" ]; then
+              if [ -n "''${DOCKER_HOST:-}" ]; then
+                export LOCAL_CI_DOCKER_HOST="$DOCKER_HOST"
+              elif [ -S "$_sock" ]; then
+                export LOCAL_CI_DOCKER_HOST="unix://$_sock"
+              fi
             fi
-            unset _sock
+            unset _sock DOCKER_HOST
             # npm-shipped binaries (workerd, esbuild, pnpm self-switch) need nix-ld on NixOS.
             if [ -z "''${NIX_LD:-}" ]; then
               echo "warning: NIX_LD unset; workerd from npm will not run. Enable programs.nix-ld." >&2
