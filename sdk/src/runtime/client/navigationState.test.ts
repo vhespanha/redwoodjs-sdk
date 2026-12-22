@@ -5,7 +5,9 @@ import {
   beginPendingNavigation,
   commitPendingNavigation,
   configureNavigationRecovery,
+  getLatestNavigationId,
   getNavigationSnapshot,
+  hasNavigatedAwayFrom,
   resetNavigationStateForTests,
 } from "./navigationState";
 
@@ -98,5 +100,50 @@ describe("navigation commit watchdog", () => {
     vi.advanceTimersByTime(60_000);
 
     expect(assignMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("hasNavigatedAwayFrom", () => {
+  const pageUrl = "http://localhost/inbox";
+
+  beforeEach(() => {
+    resetNavigationStateForTests(pageUrl);
+  });
+
+  it("is true from the start of a navigation to a different page", () => {
+    const navigationId = getLatestNavigationId();
+    expect(hasNavigatedAwayFrom(pageUrl, navigationId)).toBe(false);
+
+    beginPendingNavigation("http://localhost/message");
+    expect(hasNavigatedAwayFrom(pageUrl, navigationId)).toBe(true);
+
+    commitPendingNavigation("http://localhost/message");
+    expect(hasNavigatedAwayFrom(pageUrl, navigationId)).toBe(true);
+  });
+
+  it("is false when the navigation is aborted", () => {
+    const navigationId = getLatestNavigationId();
+    beginPendingNavigation("http://localhost/message");
+    abortPendingNavigation();
+
+    expect(hasNavigatedAwayFrom(pageUrl, navigationId)).toBe(false);
+  });
+
+  it("is false after navigating away and back", () => {
+    const navigationId = getLatestNavigationId();
+    beginPendingNavigation("http://localhost/message");
+    commitPendingNavigation("http://localhost/message");
+    beginPendingNavigation(pageUrl);
+
+    expect(hasNavigatedAwayFrom(pageUrl, navigationId)).toBe(false);
+  });
+
+  it("ignores URL changes the app made without navigating", () => {
+    const pageUrlFromApp = "http://localhost/inbox?tab=unread";
+    const navigationId = getLatestNavigationId();
+    expect(hasNavigatedAwayFrom(pageUrlFromApp, navigationId)).toBe(false);
+
+    beginPendingNavigation(pageUrl);
+    expect(hasNavigatedAwayFrom(pageUrlFromApp, navigationId)).toBe(true);
   });
 });
