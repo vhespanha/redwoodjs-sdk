@@ -148,11 +148,14 @@ export const fetchTransport: Transport = (transportContext) => {
     const isLateServerFunctionResponse = () =>
       isAction && hasNavigatedAwayFrom(pageUrl, navigationId);
 
+    // Pages prefetched while the server function ran may show data from before it
+    // finished. Committing its re-render would have retired them.
+    const retirePrefetchedPages = () =>
+      onNavigationCommit(undefined, (globalThis as any).__rsc_cacheStorage);
+
     const commitPayload = (streamData: Promise<RscActionResponse<Result>>) => {
       if (isLateServerFunctionResponse()) {
-        // Pages prefetched while the server function ran may show data from
-        // before it finished. Committing the re-render would have retired them.
-        onNavigationCommit(undefined, (globalThis as any).__rsc_cacheStorage);
+        retirePrefetchedPages();
         return;
       }
 
@@ -205,6 +208,11 @@ export const fetchTransport: Transport = (transportContext) => {
     // success. The status of a redirected request is always 0 here, because
     // `redirect: "manual"` hides it.
     if (!response.ok && isLateServerFunctionResponse()) {
+      // The server function may have written data before the request failed.
+      if (source === "action") {
+        retirePrefetchedPages();
+      }
+
       throw new Error(
         response.type === "opaqueredirect"
           ? "Server function request was redirected"
