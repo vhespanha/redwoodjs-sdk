@@ -142,3 +142,32 @@ headers.set(
 The `self` keyword allows the feature to be used only by your own domain.
 
 For a complete reference, see the [MDN Permissions Policy documentation](https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Permissions-Policy).
+
+## Server Function Origin Checks
+
+RedwoodSDK rejects a server function call sent with any HTTP method other than `GET` unless the request's `Origin` header matches the app's own origin. Without the check, a page on a sibling subdomain or another localhost port could submit a request that the browser sends with your `SameSite=Lax` cookies. The check goes by the request's method, not by how the function is declared: `serverAction` and plain server functions use `POST` by default, and so do forms that post to a server function, so they are checked. `serverQuery` uses `GET` by default and skips the check. Setting the `method` option on either wrapper changes this.
+
+A rejected call does not run the server function. It gets a `403` result, so in the browser the call throws `Server function returned status 403`. Calls with no `Origin` header are rejected, and so are calls with `Origin: null`, which browsers send from sandboxed iframes and some other contexts. Do not add `"null"` to `allowedOrigins`: any sandboxed page could then call your server functions.
+
+The app's own origin is read from the URL of the request the Worker receives. When the Worker sits behind a proxy that terminates TLS (Caddy, nginx, a load balancer) and forwards plain HTTP, that URL starts with `http://`, while the browser sends `Origin: https://app.example.com`. The two never match, so every server function call fails with a `403`. The same happens when the proxy rewrites the `Host` header.
+
+To fix it, list the public origin in `allowedOrigins` when you call `defineApp`. `defineApp` runs at module scope, so read the value from the `env` you import from `cloudflare:workers`:
+
+```tsx title="src/worker.tsx"
+import { env } from "cloudflare:workers";
+import { defineApp } from "rwsdk/worker";
+
+export default defineApp([/* routes */], {
+  allowedOrigins: [env.PUBLIC_ORIGIN],
+});
+```
+
+```jsonc title="wrangler.jsonc"
+{
+  "vars": {
+    "PUBLIC_ORIGIN": "https://app.example.com",
+  },
+}
+```
+
+Each entry is compared with the `Origin` header as an exact string, so write it the way the browser sends it: scheme, host, and port if it is not the default, with no trailing slash. The origin of the URL the Worker receives is still accepted as well. Use the same option to allow a trusted frontend that is deployed separately to call your server functions.
