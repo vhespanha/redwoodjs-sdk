@@ -86,8 +86,8 @@ Server function responses have their own guard. Each one carries a re-render of 
 For a late server function response, the transport:
 
 - does not commit the re-render, but still retires prefetched pages, which may show data from before the server function finished;
-- does not follow a redirect or pass it to `onActionResponse`, and resolves the call with `undefined`;
-- logs a failed request and resolves the call with `undefined`, without calling `handleResponse`, which would reload the page the user is now on;
+- does not follow a redirect the server function returned or pass it to `onActionResponse`, and resolves the call with `undefined`;
+- rejects the call if the request itself failed or was redirected before the server function ran (for example by middleware), without calling `handleResponse`, which would reload the page the user is now on;
 - otherwise settles the call as usual, so the caller still gets its result or error.
 
 The page the user moved to is not refreshed, so it may show data from before the server function finished. The realtime transport does not apply this guard.
