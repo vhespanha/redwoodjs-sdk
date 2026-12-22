@@ -222,6 +222,39 @@ The `navigate` function accepts two parameters:
   - `info.scrollToTop`: Whether to scroll to the top after navigation (default: `true`)
   - `info.scrollBehavior`: How to scroll - `'instant'` (default), `'smooth'`, or `'auto'`
 
+## Refreshing the Current Page
+
+When data on the server changes without the user doing anything, for example on a Server-Sent Events or WebSocket message, call `refresh()` to re-render the current page with fresh server data:
+
+```tsx title="Refresh when the server sends an event"
+"use client";
+
+import { useEffect } from "react";
+import { refresh } from "rwsdk/client";
+
+export function LiveUpdates() {
+  useEffect(() => {
+    const events = new EventSource("/events");
+    events.addEventListener("message", () => {
+      refresh().catch(console.error);
+    });
+    return () => events.close();
+  }, []);
+
+  return null;
+}
+```
+
+`refresh()` renders the current URL on the server again and commits the result in place, like the re-render after a server function:
+
+- The URL and history stay as they are.
+- The scroll position is kept. Focus, form input and component state survive, as with any React re-render.
+- It never uses a [prefetched](#prefetching-routes) response, so it always shows current data. As after any navigation, the page's `x-prefetch` links are fetched again once the refresh commits.
+- It does not show [navigation loading UI](#showing-loading-ui-during-pending-navigation). If the user navigates elsewhere while a refresh is in flight, the refresh is discarded. A refresh called while a navigation is pending waits for it.
+- Calls made while a refresh is in flight are combined into one more refresh after it, so the page ends up with data requested after the last call.
+
+`refresh()` returns a promise that resolves once the new payload has been received. It rejects if it is called before the page has hydrated (call it from an effect or event handler, not at module scope), or if the request cannot be made, for example when the network is down; the page is then left as it is. A redirect or error response from the server is handled as for a navigation: with client navigation, an error response reloads the page to show the error. `refresh()` also works without `initClientNavigation()`.
+
 ## Prefetching Routes
 
 You can improve navigation performance by prefetching routes that users are likely to visit next. RedwoodSDK automatically detects `<link rel="x-prefetch">` elements in your pages and fetches those routes in the background.

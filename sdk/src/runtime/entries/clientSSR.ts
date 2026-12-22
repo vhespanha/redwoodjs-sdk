@@ -12,6 +12,10 @@ export const navigate = () => {
   /* stub */
 };
 
+export const refresh = async () => {
+  /* stub */
+};
+
 export function useNavigationPending(
   _options: NavigationPendingOptions = {},
 ): NavigationSnapshot {

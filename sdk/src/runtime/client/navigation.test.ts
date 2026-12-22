@@ -759,3 +759,116 @@ describe("initClientNavigation", () => {
     );
   });
 });
+
+describe("refresh()", () => {
+  async function setup() {
+    // A fresh module instance per test, so module state (client navigation
+    // from earlier tests, in-flight refreshes) does not leak in.
+    vi.resetModules();
+    const { refresh } = await import("./navigation");
+    const navigationState = await import("./navigationState");
+
+    const pushState = vi.fn();
+    const replaceState = vi.fn();
+    vi.stubGlobal("window", {
+      location: {
+        href: "http://localhost/inbox?folder=all",
+        origin: "http://localhost",
+        pathname: "/inbox",
+        search: "?folder=all",
+        hash: "",
+        replace: vi.fn(),
+      },
+      history: { state: {}, pushState, replaceState },
+      scrollX: 0,
+      scrollY: 0,
+    });
+
+    const pendingCalls: Array<() => void> = [];
+    const callServer = vi.fn(
+      () => new Promise<void>((resolve) => pendingCalls.push(resolve)),
+    );
+    globalThis.__rsc_callServer = callServer;
+    globalThis.__rw = { ...globalThis.__rw, hydrated: true };
+
+    return {
+      refresh,
+      navigationState,
+      callServer,
+      pendingCalls,
+      pushState,
+      replaceState,
+    };
+  }
+
+  it("re-renders the current page from the server without touching history or reloading", async () => {
+    const { refresh, callServer, pendingCalls, pushState, replaceState } =
+      await setup();
+
+    const done = refresh();
+    pendingCalls[0]!();
+    await done;
+
+    expect(callServer).toHaveBeenCalledExactlyOnceWith(
+      null,
+      null,
+      "navigation",
+    );
+    expect(pushState).not.toHaveBeenCalled();
+    expect(replaceState).not.toHaveBeenCalled();
+    expect(window.location.href).toBe("http://localhost/inbox?folder=all");
+    expect(window.location.replace).not.toHaveBeenCalled();
+  });
+
+  it("combines calls made during a refresh into one refresh after it", async () => {
+    const { refresh, callServer, pendingCalls } = await setup();
+
+    const first = refresh();
+    const second = refresh();
+    const third = refresh();
+    expect(callServer).toHaveBeenCalledTimes(1);
+
+    pendingCalls[0]!();
+    await first;
+    await vi.waitFor(() => expect(callServer).toHaveBeenCalledTimes(2));
+
+    pendingCalls[1]!();
+    await Promise.all([second, third]);
+    expect(callServer).toHaveBeenCalledTimes(2);
+  });
+
+  it("rejects when the request fails, and a later refresh still runs", async () => {
+    const { refresh, callServer } = await setup();
+    callServer.mockRejectedValueOnce(new Error("offline"));
+    callServer.mockResolvedValueOnce(undefined);
+
+    await expect(refresh()).rejects.toThrow("offline");
+    await refresh();
+    expect(callServer).toHaveBeenCalledTimes(2);
+  });
+
+  it("rejects before the page has hydrated, without requesting anything", async () => {
+    const { refresh, callServer } = await setup();
+    globalThis.__rw.hydrated = false;
+
+    await expect(refresh()).rejects.toThrow(/before the page hydrated/);
+    expect(callServer).not.toHaveBeenCalled();
+  });
+
+  it("waits for a pending navigation to settle before requesting", async () => {
+    const { refresh, navigationState, callServer, pendingCalls } =
+      await setup();
+    navigationState.beginPendingNavigation("http://localhost/inbox?folder=all");
+
+    const done = refresh();
+    await Promise.resolve();
+    expect(callServer).not.toHaveBeenCalled();
+
+    navigationState.commitPendingNavigation(
+      "http://localhost/inbox?folder=all",
+    );
+    await vi.waitFor(() => expect(callServer).toHaveBeenCalledTimes(1));
+    pendingCalls[0]!();
+    await done;
+  });
+});

@@ -6,6 +6,7 @@ import {
   onNavigationCommit,
   preloadFromLinkTags,
   preloadNavigationUrl,
+  skipNavigationCacheOnce,
   type NavigationCache,
   type NavigationCacheEnvironment,
   type NavigationCacheStorage,
@@ -280,6 +281,24 @@ describe("navigationCache", () => {
       const result = await getCachedNavigationResponse(url, env);
 
       expect(result).toBeUndefined();
+    });
+
+    it("misses once for a URL passed to skipNavigationCacheOnce, then hits again", async () => {
+      const cachedResponse = new Response("cached", { status: 200 });
+      (mockCache.match as any).mockResolvedValue(cachedResponse);
+
+      const env: NavigationCacheEnvironment = {
+        isSecureContext: true,
+        origin: "https://example.com",
+        caches: mockCacheStorage,
+        fetch: mockFetch,
+      };
+
+      skipNavigationCacheOnce("https://example.com/inbox?folder=all#row-5");
+
+      const url = new URL("https://example.com/inbox?folder=all&__rsc=");
+      expect(await getCachedNavigationResponse(url, env)).toBeUndefined();
+      expect(await getCachedNavigationResponse(url, env)).toBe(cachedResponse);
     });
 
     it("should check global cacheStorage if not provided", async () => {
