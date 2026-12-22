@@ -114,3 +114,76 @@ testDevAndDeploy(
     ).toBe("Saved answer: A form answer");
   },
 );
+
+testDevAndDeploy(
+  "redirects with a 303 when a server function calls redirect() without JavaScript",
+  async ({ page, url }) => {
+    await page.setJavaScriptEnabled(false);
+    await page.goto(url);
+    await page.type("#redirect-input", "A form answer");
+
+    const [response] = await Promise.all([
+      page.waitForNavigation({ waitUntil: "networkidle0" }),
+      page.click('#redirect-answer button[type="submit"]'),
+    ]);
+
+    const [redirect] = response!.request().redirectChain();
+    expect(redirect?.method()).toBe("POST");
+    expect(redirect?.response()?.status()).toBe(303);
+    expect(new URL(page.url()).pathname).toBe("/done");
+    expect(response?.status()).toBe(200);
+    expect(
+      await page.$eval("#done-result", (element) => element.textContent),
+    ).toBe("Redirected: A form answer");
+  },
+);
+
+testDevAndDeploy(
+  "redirects with a 303 when a server function returns a 307 redirect without JavaScript",
+  async ({ page, url }) => {
+    await page.setJavaScriptEnabled(false);
+    await page.goto(url);
+    await page.type("#returned-redirect-input", "A form answer");
+
+    const [response] = await Promise.all([
+      page.waitForNavigation({ waitUntil: "networkidle0" }),
+      page.click('#returned-redirect-answer button[type="submit"]'),
+    ]);
+
+    const redirects = response!.request().redirectChain();
+    expect(redirects).toHaveLength(1);
+    expect(redirects[0].response()?.status()).toBe(303);
+    expect(response?.request().method()).toBe("GET");
+    expect(new URL(page.url()).pathname).toBe("/done");
+    expect(
+      await page.$eval("#done-result", (element) => element.textContent),
+    ).toBe("Returned redirect: A form answer");
+  },
+);
+
+testDevAndDeploy(
+  "navigates to the redirect() target when JavaScript is enabled",
+  async ({ page, url }) => {
+    await page.goto(new URL("/interactive", url).href);
+    await waitForHydration(page);
+    await page.type("#redirect-input", "A client answer");
+
+    let documentPostCount = 0;
+    page.on("request", (request) => {
+      if (request.method() === "POST" && request.isNavigationRequest()) {
+        documentPostCount++;
+      }
+    });
+
+    await Promise.all([
+      page.waitForFunction(() => window.location.pathname === "/done"),
+      page.click('#redirect-answer button[type="submit"]'),
+    ]);
+    await page.waitForSelector("#done-result");
+
+    expect(documentPostCount).toBe(0);
+    expect(
+      await page.$eval("#done-result", (element) => element.textContent),
+    ).toBe("Redirected: A client answer");
+  },
+);
