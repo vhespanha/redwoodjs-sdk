@@ -320,12 +320,16 @@ The `refresh` function re-renders the current page in place with fresh data
 from the server. It takes no arguments and returns a promise.
 
 The URL and history stay as they are, and the scroll position, focus and
-client state are kept. It never uses a prefetched response, and calls made
-while a refresh is in flight are combined into one more refresh after it. The
-promise rejects if called before the page has hydrated or if the request
-cannot be made, leaving the page as it is. Use it when server data changes
-outside of a navigation or server function, such as on a Server-Sent Events or
-WebSocket message. See
+client state are kept. Content inside a `<Suspense>` boundary stays visible
+while its new data loads. It never uses a prefetched response, and calls made
+while a refresh is in flight are combined into one more refresh after it.
+
+The promise rejects, leaving the page as it is, if the request fails, if the
+server responds with an HTTP error status, or if called before the page has
+hydrated. A redirect response is followed with a full page load.
+
+Use it when server data changes outside of a navigation or server function,
+such as on a Server-Sent Events or WebSocket message. See
 [Refreshing the Current Page](/guides/frontend/client-side-nav#refreshing-the-current-page).
 
 ```tsx title="Refresh on a server event (in a client component)"

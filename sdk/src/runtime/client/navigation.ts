@@ -1,7 +1,6 @@
 import {
   onNavigationCommit,
   preloadFromLinkTags,
-  skipNavigationCacheOnce,
   type NavigationCache,
   type NavigationCacheStorage,
 } from "./navigationCache.js";
@@ -251,17 +250,17 @@ export async function navigate(
  *
  * The URL and history stay as they are. Client state that React keeps across
  * renders survives: scroll position, focus, form input and component state.
+ * Content inside Suspense boundaries stays visible while its new data loads.
  * The response is never taken from the navigation prefetch cache. If the user
  * navigates elsewhere while a refresh is in flight, the refresh is discarded;
  * a refresh called during a navigation waits for it. Calls made while a
  * refresh is in flight are combined into one more refresh after it, so the
  * page ends up with data requested after the last call.
  *
- * The promise resolves once the new payload has been received. It rejects if
- * called before the page has hydrated, or, with the default transport, if the
- * request cannot be made; the page is then left as it is. Redirect and error
- * responses are handled as for a navigation (with client navigation, an error
- * response reloads the page to show the error).
+ * The promise resolves once the whole new payload has been received. It rejects,
+ * leaving the page as it is, if the request fails, if the server responds with
+ * an HTTP error status, or if called before the page has hydrated. A redirect
+ * response is followed with a full page load.
  *
  * @example
  * import { refresh } from "rwsdk/client";
@@ -301,7 +300,7 @@ async function refreshCurrentPage() {
     // Before hydration the client cannot commit a payload, so the fetched
     // page would be dropped without a word.
     throw new Error(
-      "RedwoodSDK: refresh() was called before the page hydrated. Call it after initClient(), for example from an effect.",
+      "RedwoodSDK: refresh() was called before the page hydrated. Call it once the page is interactive, for example from an event handler.",
     );
   }
 
@@ -317,12 +316,11 @@ async function refreshCurrentPage() {
 
   // context(vhespanha, 22 Dec 2026): Not a navigate() to the current URL: a
   // refresh adds no history entry, shows no navigation loading UI, and does
-  // not hard-reload (losing form input) when the request cannot be made or
-  // shouldIntercept rejects the URL. Like a server function's re-render, it
-  // only asks for the current page's payload. A page may prefetch itself (a
-  // layout often prefetches every section), so skip the prefetch cache.
-  skipNavigationCacheOnce(window.location.href);
-  await globalThis.__rsc_callServer(null, null, "navigation");
+  // not hard-reload (losing form input) when the request fails or
+  // shouldIntercept rejects the URL. Its own source keeps it out of the
+  // prefetch cache, which may hold an older copy of the current page (a
+  // layout often prefetches every section).
+  await globalThis.__rsc_callServer(null, null, "refresh", "GET");
 }
 
 /**

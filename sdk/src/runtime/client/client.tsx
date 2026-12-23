@@ -50,6 +50,7 @@ import {
   isSameNavigationDocumentUrl,
 } from "./navigationState.js";
 import { configureRecovery, type RecoveryOptions } from "./recovery.js";
+import { countRscPayload, refreshPage } from "./refreshPage.js";
 import type {
   ActionResponseData,
   HydrationOptions,
@@ -64,9 +65,17 @@ export const fetchTransport: Transport = (transportContext) => {
   const fetchCallServer = async <Result,>(
     id: null | string,
     args: null | unknown[],
-    source: "action" | "navigation" | "query" = "action",
+    source: "action" | "navigation" | "query" | "refresh" = "action",
     method: "GET" | "POST" = "POST",
   ): Promise<Result | undefined> => {
+    if (source === "refresh") {
+      await refreshPage({
+        callServer: fetchCallServer,
+        setRscPayload: transportContext.setRscPayload,
+      });
+      return undefined;
+    }
+
     const pageUrl = new URL(window.location.href);
     const url = new URL(pageUrl.href);
     url.searchParams.set("__rsc", "");
@@ -329,7 +338,7 @@ export const initClient = async ({
   const callServer = (
     id: any,
     args: any,
-    source?: "action" | "navigation" | "query",
+    source?: "action" | "navigation" | "query" | "refresh",
     method?: "GET" | "POST",
   ) => {
     return transportCallServer(id, args, source, method);
@@ -393,13 +402,15 @@ export const initClient = async ({
     );
     const [_isPending, startTransition] = React.useTransition();
     transportContext.setRscPayload = (v, meta) => {
+      countRscPayload();
+
       // context(justinvdm, 30 Jul 2026): Navigation payloads must not commit
       // through an interruptible transition. Under main-thread starvation a
       // transition carrying a resolved navigation payload can be abandoned
       // and never re-committed, leaving the URL and the rendered tree
       // permanently desynced (redwoodjs/sdk#1245). Commit navigation payloads
-      // with a default-priority update instead; actions keep the transition
-      // path.
+      // with a default-priority update instead; actions and refreshes do not
+      // change the URL and keep the transition path.
       if (meta?.source === "navigation") {
         setStreamState({ data: v, meta });
         return;

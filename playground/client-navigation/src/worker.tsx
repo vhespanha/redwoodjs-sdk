@@ -5,7 +5,7 @@ import { Document } from "@/app/Document";
 import { About } from "@/app/pages/About";
 import { Home } from "@/app/pages/Home";
 import { List } from "@/app/pages/List";
-import { Refresh } from "@/app/pages/Refresh";
+import { Refresh, refreshResponse } from "@/app/pages/Refresh";
 import { SuspensePageOne } from "@/app/pages/SuspensePageOne";
 import { SuspensePageTwo } from "@/app/pages/SuspensePageTwo";
 
@@ -21,7 +21,7 @@ export default defineApp([
     route("/", Home),
     route("/about", About),
     route("/list", List),
-    route("/refresh", Refresh),
+    route("/refresh", [refreshResponse, Refresh]),
     route("/orders", ({ request }) => {
       const nextUrl = new URL(request.url);
       const page = Number(nextUrl.searchParams.get("page") ?? "1");

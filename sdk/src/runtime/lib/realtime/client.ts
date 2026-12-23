@@ -9,6 +9,8 @@ type Transport,
 isActionResponse,
 } from "../../client/types";
 // prettier-ignore
+import { refreshPage } from "../../client/refreshPage";
+// prettier-ignore
 import { createFromReadableStream } from "react-server-dom-webpack/client.browser";
 // prettier-ignore
 import { MESSAGE_TYPE } from "./shared";
@@ -102,9 +104,19 @@ export const realtimeTransport =
     const realtimeCallServer = async <T>(
       id: string | null,
       args: unknown[] | null,
-      source: "action" | "navigation" | "query" = "action",
+      source: "action" | "navigation" | "query" | "refresh" = "action",
       _method?: "GET" | "POST",
     ): Promise<T | undefined> => {
+      if (source === "refresh") {
+        // Not over the socket: there, any request is sent to the page as a
+        // POST and re-renders every other connected client.
+        await refreshPage({
+          callServer: realtimeCallServer,
+          setRscPayload: transportContext.setRscPayload,
+        });
+        return undefined;
+      }
+
       try {
         const socket = ensureWs();
         const { encodeReply } =

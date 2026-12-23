@@ -652,6 +652,7 @@ describe("initClientNavigation", () => {
     expect(pending?.pendingUrl.href).toBe("http://localhost/about");
 
     onHydrated({ source: "action", href: pending!.pendingUrl.href });
+    onHydrated({ source: "refresh", href: pending!.pendingUrl.href });
     expect(getNavigationSnapshot().pending?.id).toBe(pending!.id);
 
     onHydrated({ source: "navigation", href: "http://localhost/other" });
@@ -812,7 +813,8 @@ describe("refresh()", () => {
     expect(callServer).toHaveBeenCalledExactlyOnceWith(
       null,
       null,
-      "navigation",
+      "refresh",
+      "GET",
     );
     expect(pushState).not.toHaveBeenCalled();
     expect(replaceState).not.toHaveBeenCalled();

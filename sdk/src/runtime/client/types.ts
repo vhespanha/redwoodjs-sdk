@@ -6,7 +6,7 @@ export type { HydrationOptions } from "react-dom/client";
 export type CallServerCallback = <Result>(
   id: null | string,
   args: null | unknown[],
-  source?: "action" | "navigation" | "query",
+  source?: "action" | "navigation" | "query" | "refresh",
   method?: "GET" | "POST",
 ) => Promise<Result | undefined>;
 
@@ -16,7 +16,7 @@ export type RscActionResponse<Result> = {
 };
 
 export type RscPayloadMeta = {
-  source: "initial" | "action" | "navigation" | "query";
+  source: "initial" | "action" | "navigation" | "query" | "refresh";
   /** Browser URL represented by this RSC payload, without the internal __rsc marker. */
   href?: string;
 };
@@ -69,6 +69,6 @@ export type CreateCallServer = (
 ) => <Result>(
   id: null | string,
   args: null | unknown[],
-  source?: "action" | "navigation" | "query",
+  source?: "action" | "navigation" | "query" | "refresh",
   method?: "GET" | "POST",
 ) => Promise<Result | undefined>;

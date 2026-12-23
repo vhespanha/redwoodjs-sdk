@@ -221,29 +221,6 @@ export async function preloadNavigationUrl(
   }
 }
 
-const navigationUrlsToSkip = new Set<string>();
-
-function getNavigationCacheKey(rawUrl: URL | string, base?: string): string {
-  const url = new URL(rawUrl.toString(), base);
-  url.searchParams.set("__rsc", "");
-  url.hash = "";
-  return url.href;
-}
-
-/**
- * Makes the next cache lookup for the given URL miss, so that navigation goes
- * to the network. Used by `refresh()`, which must show current server data.
- */
-export function skipNavigationCacheOnce(rawUrl: URL | string): void {
-  try {
-    navigationUrlsToSkip.add(
-      getNavigationCacheKey(rawUrl, globalThis.location?.href),
-    );
-  } catch {
-    // An unparsable URL is never looked up either.
-  }
-}
-
 /**
  * Attempts to retrieve a cached navigation response for the given URL.
  *
@@ -282,10 +259,6 @@ export async function getCachedNavigationResponse(
 
     if (url.origin !== origin) {
       // Only cache same-origin navigations.
-      return undefined;
-    }
-
-    if (navigationUrlsToSkip.delete(getNavigationCacheKey(url))) {
       return undefined;
     }
 
