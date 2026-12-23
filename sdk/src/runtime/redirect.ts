@@ -4,14 +4,15 @@ const REDIRECT_SIGNAL = Symbol.for("rwsdk.redirect");
  * Ends a server function with a redirect to `location`.
  *
  * `redirect()` throws, so code after it does not run. RedwoodSDK handles the
- * redirect the same way for both kinds of form submission:
+ * redirect for both kinds of form submission:
  *
  * - **Without JavaScript** (a native `<form action={fn}>` document POST): the
  *   browser gets a `303 See Other` redirect to `location`, and loads it with a
  *   `GET`.
  * - **With JavaScript** (a client call to the server function): the client
  *   navigates to `location`. Intercept this with `onActionResponse` in
- *   `initClient()`.
+ *   `initClient()`. The redirect arrives with a re-render of the current page,
+ *   so it is lost if that page returns a `Response` after the function runs.
  *
  * Headers set on `requestInfo.response` (e.g. `Set-Cookie`) are kept.
  *
