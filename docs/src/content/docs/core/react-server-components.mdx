@@ -103,10 +103,10 @@ RedwoodSDK may read the whole submission when it looks for an action on a page, 
 
 ### Redirecting after a form submission
 
-End a form-action server function with `redirect()` to send the user to another page. It works the same with and without browser JavaScript:
+End a form-action server function with `redirect()` to send the user to another page. It works with and without browser JavaScript:
 
 - **Without JavaScript**, the browser receives a real `303 See Other` redirect, so it loads the target page with a `GET`, and refreshing that page does not submit the form again.
-- **With JavaScript**, the client navigates to the target page. You can take over this navigation with [`onActionResponse`](#intercepting-action-responses).
+- **With JavaScript**, the client navigates to the target page. You can take over this navigation with [`onActionResponse`](#intercepting-action-responses). The redirect arrives with a re-render of the page that submitted the form, so that page must still render after the function runs. If it returns a `Response` instead, such as a `404` for an item the function just deleted, the client does not navigate.
 
 ```tsx title="@/pages/todos/functions.tsx"
 "use server";
