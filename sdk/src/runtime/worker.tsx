@@ -322,13 +322,32 @@ export const defineApp = <
         // we need to return a mutable response object.
         const mutableResponse = new Response(response.body, response);
 
-        // Merge headers from user response init (these take precedence)
+        // Merge headers from user response init. A header already on the
+        // response wins, except Set-Cookie, where both sides are kept.
         if (userResponseInit.headers) {
           const userResponseHeaders = new Headers(userResponseInit.headers);
           for (const [key, value] of userResponseHeaders.entries()) {
-            if (!response.headers.has(key)) {
+            if (key !== "set-cookie" && !response.headers.has(key)) {
               mutableResponse.headers.set(key, value);
             }
+          }
+
+          // context(vhespanha, 2026-12-22): Each Set-Cookie is its own header
+          // line, so append them. A rendered page, or a Response built with
+          // requestInfo.response.headers, already carries these cookies, so
+          // skip the ones it has. The Response's own cookies go last because
+          // browsers keep the last cookie of a given name.
+          const responseCookies =
+            response === renderedPageResponse
+              ? []
+              : response.headers.getSetCookie();
+          const userCookies = userResponseHeaders
+            .getSetCookie()
+            .filter((cookie) => !responseCookies.includes(cookie));
+
+          mutableResponse.headers.delete("set-cookie");
+          for (const cookie of [...userCookies, ...responseCookies]) {
+            mutableResponse.headers.append("set-cookie", cookie);
           }
         }
 
