@@ -22,12 +22,6 @@ describe("Realtime Protocol pack/unpack", () => {
       status: 200,
     },
     {
-      type: MESSAGE_TYPE.ACTION_START,
-      id: generateId(),
-      status: 200,
-      contentType: "text/csv; charset=utf-8",
-    },
-    {
       type: MESSAGE_TYPE.ACTION_CHUNK,
       id: generateId(),
       payload: textEncoder.encode("chunk data"),

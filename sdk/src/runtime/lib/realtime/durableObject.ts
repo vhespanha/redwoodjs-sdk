@@ -1,5 +1,4 @@
 import { DurableObject } from "cloudflare:workers";
-import { isRscContentType } from "../../client/types";
 import {
   ActionChunkMessage,
   ActionEndMessage,
@@ -115,7 +114,6 @@ export class RealtimeDurableObject extends DurableObject {
       const message = unpacked as ActionRequestMessage;
       try {
         const url = this.parseClientUrl(message.clientUrl, clientInfo.origin);
-        const previousClientInfo = clientInfo;
         clientInfo = {
           ...clientInfo,
           url: url.toString(),
@@ -130,7 +128,6 @@ export class RealtimeDurableObject extends DurableObject {
           clientInfo,
           message.requestId,
           message.clientUrl,
-          previousClientInfo,
         );
       } catch (error) {
         ws.send(
@@ -208,7 +205,6 @@ export class RealtimeDurableObject extends DurableObject {
     clientInfo: ClientInfo,
     requestId: string,
     clientUrl: string,
-    previousClientInfo: ClientInfo,
   ): Promise<void> {
     const url = this.parseClientUrl(clientUrl, clientInfo.origin);
     url.searchParams.set("__rsc", "");
@@ -229,23 +225,6 @@ export class RealtimeDurableObject extends DurableObject {
 
     if (!response.ok && !clientInfo.shouldForwardResponses) {
       throw new Error(`Action failed: ${response.statusText}`);
-    }
-
-    const contentType = response.headers.get("content-type");
-    if (id === null && response.ok && !isRscContentType(contentType)) {
-      // The navigation target is a file or an API route. The client loads it
-      // as a document, and may stay on the page it was on (a download).
-      await response.body?.cancel();
-      await this.storeClientInfo(previousClientInfo);
-      ws.send(
-        packMessage({
-          type: MESSAGE_TYPE.ACTION_START,
-          id: requestId,
-          status: response.status,
-          contentType: contentType ?? "application/octet-stream",
-        }),
-      );
-      return;
     }
 
     this.render({

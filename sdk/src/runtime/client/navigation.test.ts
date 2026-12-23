@@ -410,6 +410,46 @@ describe("full-reload opt-out (data-reload and shouldIntercept)", () => {
       );
     });
 
+    it("keeps a URL that the app itself put in the address bar", async () => {
+      initClientNavigation();
+      window.location.href = "http://localhost/list?q=foo#top";
+
+      await navigate("/report.csv");
+
+      expect(vi.mocked(window.history.replaceState).mock.lastCall?.[2]).toEqual(
+        new URL("http://localhost/list?q=foo#top"),
+      );
+    });
+
+    it("does not load the target once a newer navigation has started", async () => {
+      initClientNavigation();
+      let answerFirst!: (error: Error) => void;
+      (globalThis as any).__rsc_callServer
+        .mockReset()
+        .mockImplementationOnce(
+          () => new Promise((_, reject) => (answerFirst = reject)),
+        )
+        .mockResolvedValue(undefined);
+
+      const first = navigate("/report.csv");
+      await vi.waitFor(() => expect(answerFirst).toBeDefined());
+      await navigate("/about");
+      answerFirst(new NonRscNavigationError());
+      await first;
+
+      expect(window.location.replace).not.toHaveBeenCalled();
+    });
+
+    it("does not scroll a page that stays open", async () => {
+      (window as any).fetch = vi.fn();
+      const { onHydrated } = initClientNavigation();
+
+      await navigate("/report.csv");
+      onHydrated();
+
+      expect(window.scrollTo).not.toHaveBeenCalled();
+    });
+
     it("loads the target of a back/forward navigation", async () => {
       initClientNavigation();
       window.location.href = "http://localhost/report.csv";
@@ -443,6 +483,14 @@ describe("full-reload opt-out (data-reload and shouldIntercept)", () => {
         null,
         "navigation",
       );
+    });
+
+    it("keeps a same-origin path that starts with two slashes on this site", async () => {
+      initClientNavigation({ shouldIntercept: () => false });
+
+      await followActionRedirect("http://localhost//other.example/x");
+
+      expect(window.location.href).toBe("http://localhost//other.example/x");
     });
 
     it("does a document load for another origin", async () => {
@@ -506,7 +554,7 @@ describe("full-reload opt-out (data-reload and shouldIntercept)", () => {
 
       await followActionRedirect("/api/export.csv");
 
-      expect(window.location.href).toBe("/api/export.csv");
+      expect(window.location.href).toBe("http://localhost/api/export.csv");
       expect((globalThis as any).__rsc_callServer).not.toHaveBeenCalled();
     });
   });

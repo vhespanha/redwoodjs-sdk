@@ -113,11 +113,7 @@ describe("realtime destinations", () => {
     async (cached) => {
       const { instance, info, storage, socket, fetcher, action } = setup();
       if (!cached) instance.clientInfoCache.clear();
-      fetcher.mockResolvedValue(
-        new Response("action-result", {
-          headers: { "content-type": "text/x-component; charset=utf-8" },
-        }),
-      );
+      fetcher.mockResolvedValue(new Response("action-result"));
       await action(`${origin}/next?value=1`);
       expect(fetcher).toHaveBeenCalledWith(
         `${origin}/next?value=1&__rsc=`,
@@ -146,40 +142,6 @@ describe("realtime destinations", () => {
       ]);
     },
   );
-
-  it("tells the client that a navigation target is not a page", async () => {
-    const { instance, info, socket, fetcher, action } = setup();
-    fetcher.mockResolvedValue(
-      new Response("id,total", { headers: { "content-type": "text/csv" } }),
-    );
-    await action(`${origin}/report.csv`);
-    const frame = vi.mocked(socket.send).mock.calls[0][0] as Uint8Array;
-    expect(socket.send).toHaveBeenCalledOnce();
-    expect(unpackMessage(frame)).toMatchObject({
-      type: MESSAGE_TYPE.ACTION_START,
-      contentType: "text/csv",
-    });
-    // The client stays on its page, so updates must keep rendering that page.
-    expect(instance.clientInfoCache.get(info.clientId)?.url).toBe(
-      `${origin}/page`,
-    );
-  });
-
-  it("sends page responses without a content type", async () => {
-    const { socket, fetcher, action } = setup();
-    fetcher.mockResolvedValue(
-      new Response("payload", {
-        headers: { "content-type": "text/x-component; charset=utf-8" },
-      }),
-    );
-    await action(`${origin}/next`);
-    const frame = vi.mocked(socket.send).mock.calls[0][0] as Uint8Array;
-    expect(unpackMessage(frame)).toEqual({
-      type: MESSAGE_TYPE.ACTION_START,
-      id: requestId,
-      status: 200,
-    });
-  });
 
   it("returns action redirects without following them", async () => {
     const { socket, fetcher, action } = setup();

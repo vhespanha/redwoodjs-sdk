@@ -27,7 +27,6 @@ export type ActionStartMessage = {
   type: typeof MESSAGE_TYPE.ACTION_START;
   id: string; // request id
   status: number;
-  contentType?: string; // only set when a navigation target is not a page
 };
 
 export type ActionChunkMessage = {
@@ -91,17 +90,11 @@ export function packMessage(message: Message): Uint8Array {
       if (idBytes.length !== ID_LENGTH) {
         throw new Error("Invalid message ID length for START message");
       }
-      const contentTypeBytes = TEXT_ENCODER.encode(
-        "contentType" in msg ? msg.contentType : "",
-      );
-      const packed = new Uint8Array(
-        1 + 2 + ID_LENGTH + contentTypeBytes.length, // 1 for type, 2 for status
-      );
+      const packed = new Uint8Array(1 + 2 + ID_LENGTH); // 1 for type, 2 for status
       const view = new DataView(packed.buffer);
       view.setUint8(0, msg.type);
       view.setUint16(1, msg.status, false); // Big-endian
       packed.set(idBytes, 3);
-      packed.set(contentTypeBytes, 3 + ID_LENGTH);
       return packed;
     }
 
@@ -172,19 +165,13 @@ export function unpackMessage(data: Uint8Array): Message {
 
     case MESSAGE_TYPE.ACTION_START:
     case MESSAGE_TYPE.RSC_START: {
-      if (data.length < 1 + 2 + ID_LENGTH) {
+      if (data.length !== 1 + 2 + ID_LENGTH) {
         throw new Error("Invalid START message length");
       }
       const view = new DataView(data.buffer);
       const status = view.getUint16(1, false);
-      const id = TEXT_DECODER.decode(data.slice(3, 3 + ID_LENGTH));
-      const contentType = TEXT_DECODER.decode(data.slice(3 + ID_LENGTH));
-      return {
-        type: messageType,
-        id,
-        status,
-        ...(contentType && { contentType }),
-      };
+      const id = TEXT_DECODER.decode(data.slice(3));
+      return { type: messageType, id, status };
     }
 
     case MESSAGE_TYPE.ACTION_CHUNK:
