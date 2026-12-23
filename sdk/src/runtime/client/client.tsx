@@ -42,7 +42,10 @@ export type {
 } from "./navigationState.js";
 export type { ActionResponseData, RscPayloadMeta } from "./types";
 
-import { followActionRedirect } from "./navigation.js";
+import {
+  assertRscNavigationResponse,
+  followActionRedirect,
+} from "./navigation.js";
 import { getCachedNavigationResponse } from "./navigationCache.js";
 import { NavigationPayloadProvider } from "./navigationPending.js";
 import {
@@ -176,6 +179,10 @@ export const fetchTransport: Transport = (transportContext) => {
         return undefined as any;
       }
 
+      if (source === "navigation") {
+        assertRscNavigationResponse(response);
+      }
+
       // Continue with the response if handler returned true
       const streamData = createFromFetch(Promise.resolve(response), {
         callServer: fetchCallServer,
@@ -208,6 +215,10 @@ export const fetchTransport: Transport = (transportContext) => {
     if (response.status >= 300 && response.status < 400 && location) {
       window.location.href = location;
       return undefined as any;
+    }
+
+    if (source === "navigation") {
+      assertRscNavigationResponse(response);
     }
 
     const streamData = createFromFetch(Promise.resolve(response), {

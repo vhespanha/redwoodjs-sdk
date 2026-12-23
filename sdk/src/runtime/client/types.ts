@@ -42,6 +42,10 @@ export function isActionResponse(value: unknown): value is ActionResponseMeta {
   );
 }
 
+export function isRscContentType(contentType: string | null) {
+  return contentType?.toLowerCase().startsWith("text/x-component") ?? false;
+}
+
 export type TransportContext = {
   setRscPayload: <Result>(
     v: Promise<RscActionResponse<Result>>,

@@ -1,6 +1,12 @@
 "use client";
 
-import { redirectOffsite, redirectToAbout } from "@/app/actions/redirects";
+import {
+  redirectOffsite,
+  redirectToAbout,
+  redirectToDownload,
+  redirectToJson,
+  redirectToScript,
+} from "@/app/actions/redirects";
 
 export function ActionRedirect() {
   return (
@@ -14,6 +20,18 @@ export function ActionRedirect() {
       </button>
       <button id="action-redirect-offsite" onClick={() => redirectOffsite()}>
         Redirect offsite from a server function
+      </button>
+      <button
+        id="action-redirect-download"
+        onClick={() => redirectToDownload()}
+      >
+        Redirect to a download from a server function
+      </button>
+      <button id="action-redirect-json" onClick={() => redirectToJson()}>
+        Redirect to a JSON route from a server function
+      </button>
+      <button id="action-redirect-unsafe" onClick={() => redirectToScript()}>
+        Redirect to a javascript: URL from a server function
       </button>
     </div>
   );

@@ -3,6 +3,7 @@ import {
   followActionRedirect,
   initClientNavigation,
   navigate,
+  NonRscNavigationError,
   validateClickEvent,
 } from "./navigation";
 import {
@@ -372,6 +373,59 @@ describe("full-reload opt-out (data-reload and shouldIntercept)", () => {
     expect((globalThis as any).__rsc_callServer).toHaveBeenCalled();
   });
 
+  describe("target that does not render a page", () => {
+    beforeEach(() => {
+      (globalThis as any).__rsc_callServer = vi
+        .fn()
+        .mockRejectedValue(new NonRscNavigationError());
+      vi.mocked(window.location.replace).mockClear();
+    });
+
+    it("restores the URL on screen, then lets the browser load the target", async () => {
+      const onNavigationError = vi.fn();
+      initClientNavigation({ onNavigationError });
+
+      await navigate("/report.csv");
+
+      expect(vi.mocked(window.history.replaceState).mock.lastCall?.[2]).toEqual(
+        new URL("http://localhost/"),
+      );
+      expect(window.location.replace).toHaveBeenCalledWith(
+        "http://localhost/report.csv",
+      );
+      expect(onNavigationError).not.toHaveBeenCalled();
+      expect(getNavigationSnapshot().pending).toBeNull();
+    });
+
+    it("reports the page on screen as the origin of the next navigation", async () => {
+      const shouldIntercept = vi.fn((_args: { fromUrl: URL }) => true);
+      initClientNavigation({ shouldIntercept });
+      const { fakeTarget } = createFakeAnchor({ href: "/report.csv" });
+
+      await capturedClickHandler!(createFakeClickEvent(fakeTarget));
+      await navigate("/about");
+
+      expect(shouldIntercept.mock.lastCall?.[0].fromUrl.href).toBe(
+        "http://localhost/",
+      );
+    });
+
+    it("loads the target of a back/forward navigation", async () => {
+      initClientNavigation();
+      window.location.href = "http://localhost/report.csv";
+      window.location.pathname = "/report.csv";
+
+      await capturedPopstateHandler!();
+
+      expect(vi.mocked(window.history.replaceState).mock.lastCall?.[2]).toEqual(
+        new URL("http://localhost/"),
+      );
+      expect(window.location.replace).toHaveBeenCalledWith(
+        "http://localhost/report.csv",
+      );
+    });
+  });
+
   describe("followActionRedirect", () => {
     beforeEach(() => {
       (window as any).fetch = vi.fn();
@@ -407,6 +461,25 @@ describe("full-reload opt-out (data-reload and shouldIntercept)", () => {
 
       expect(window.location.href).toBe("http://localhost/post/1#comments");
       expect((globalThis as any).__rsc_callServer).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      "javascript:alert(1)",
+      "JavaScript:alert(1)",
+      "data:text/html,hi",
+      "blob:http://localhost/1234",
+    ])("does not follow %s", async (location) => {
+      const consoleError = vi
+        .spyOn(console, "error")
+        .mockImplementation(() => {});
+      initClientNavigation();
+
+      await followActionRedirect(location);
+
+      expect(window.location.href).toBe("http://localhost/");
+      expect((globalThis as any).__rsc_callServer).not.toHaveBeenCalled();
+      expect(consoleError).toHaveBeenCalledOnce();
+      consoleError.mockRestore();
     });
 
     it("replaces the history entry when redirecting to the current page", async () => {

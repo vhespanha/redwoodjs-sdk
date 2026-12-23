@@ -19,7 +19,7 @@ import {
   createScrollRestoration,
   type ScrollRestorationController,
 } from "./scrollRestoration.js";
-import type { RscPayloadMeta } from "./types.js";
+import { isRscContentType, type RscPayloadMeta } from "./types.js";
 
 export type { NavigationCache, NavigationCacheStorage };
 
@@ -162,6 +162,45 @@ function getUrlPathKey(url: URL) {
   return `${url.pathname ?? ""}${url.search ?? ""}` || getLocationPathKey();
 }
 
+/**
+ * Thrown by a transport when a navigation is answered with something other
+ * than an RSC payload, such as a file or an API response.
+ */
+export class NonRscNavigationError extends Error {
+  constructor() {
+    super("The navigation target did not return an RSC payload");
+    this.name = "NonRscNavigationError";
+  }
+}
+
+export function assertRscNavigationResponse(response: Response) {
+  // Errors and HTTP redirects are left to `handleResponse`.
+  if (!response.ok || isRscContentType(response.headers.get("content-type"))) {
+    return;
+  }
+
+  // The browser requests the target again, so stop downloading this copy.
+  void response.body?.cancel().catch(() => {});
+  throw new NonRscNavigationError();
+}
+
+/**
+ * Lets the browser load a navigation target that does not render a page.
+ *
+ * If the target is a download, the page on screen stays open. So first give
+ * the current history entry, which already has the target's URL, the URL of
+ * that page again.
+ */
+function loadNonRscTarget(href: string, urlOnScreen: URL) {
+  scrollRestoration?.replaceEntry(urlOnScreen.href, urlOnScreen, {
+    x: window.scrollX,
+    y: window.scrollY,
+  });
+  currentPathKey = getUrlPathKey(urlOnScreen);
+  currentUrl = urlOnScreen;
+  window.location.replace(href);
+}
+
 export interface NavigateOptions {
   history?: "push" | "replace";
   onNavigate?: () => Promise<void> | void;
@@ -229,6 +268,10 @@ export async function navigate(
     currentUrl = url;
   } catch (error) {
     abortPendingNavigation(pendingNavigation.id);
+    if (error instanceof NonRscNavigationError) {
+      loadNonRscTarget(url.href, fromUrl);
+      return;
+    }
     // context(justinvdm, 30 Jul 2026): The navigation failed after history
     // and currentPathKey were already advanced. Repair the bookkeeping so a
     // later popstate to the failed target is not swallowed as a hash-only
@@ -246,10 +289,19 @@ export async function navigate(
  * Follows a redirect returned by a server function. Same-origin targets go
  * through `navigate()`, so client state survives when client navigation is
  * enabled (and it falls back to a document load when it is not). Other
- * origins always get a document load. Resolves once the navigation settles.
+ * origins always get a document load. Targets that are not HTTP(S) URLs are
+ * not followed. Resolves once the navigation settles.
  */
 export async function followActionRedirect(location: string) {
   const url = new URL(location, window.location.href);
+
+  // A `javascript:` URL would run as a script in this page.
+  if (url.protocol !== "http:" && url.protocol !== "https:") {
+    console.error(
+      `[rwsdk] blocked an unsafe redirect from a server function: "${url.protocol}" is not http: or https:`,
+    );
+    return;
+  }
 
   // Other origins need a document load. So do targets with a fragment: links
   // leave those to the browser too, so it scrolls to the anchor.
@@ -353,7 +405,6 @@ export function initClientNavigation(opts: ClientNavigationOptions = {}) {
       event.preventDefault();
 
       await navigate(href, { history: "push", onNavigate: opts.onNavigate });
-      currentUrl = toUrl;
     },
     true,
   );
@@ -387,6 +438,10 @@ export function initClientNavigation(opts: ClientNavigationOptions = {}) {
       await globalThis.__rsc_callServer(null, null, "navigation");
     } catch (error) {
       abortPendingNavigation(pendingNavigation.id);
+      if (error instanceof NonRscNavigationError) {
+        loadNonRscTarget(toUrl.href, fromUrl);
+        return;
+      }
       // context(justinvdm, 30 Jul 2026): Same failure repair as navigate() —
       // the browser already changed the URL, so recover to the (now current)
       // location and restore the bookkeeping for retries. Rethrowing keeps

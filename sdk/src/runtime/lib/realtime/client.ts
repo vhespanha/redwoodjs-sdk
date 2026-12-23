@@ -13,7 +13,11 @@ import { createFromReadableStream } from "react-server-dom-webpack/client.browse
 // prettier-ignore
 import { MESSAGE_TYPE } from "./shared";
 // prettier-ignore
-import { followActionRedirect } from "../../client/navigation";
+import {
+assertRscNavigationResponse,
+followActionRedirect,
+NonRscNavigationError,
+} from "../../client/navigation";
 // prettier-ignore
 import {
 ActionChunkMessage,
@@ -137,6 +141,9 @@ export const realtimeTransport =
           href: window.location.href,
         });
       } catch (e) {
+        if (e instanceof NonRscNavigationError) {
+          throw e;
+        }
         console.error("[Realtime] Error calling server", e);
         return undefined;
       }
@@ -154,6 +161,10 @@ export const realtimeTransport =
 
         if (isStaleNavigationResponse()) {
           return undefined;
+        }
+
+        if (meta?.source === "navigation") {
+          assertRscNavigationResponse(response);
         }
 
         if (transportContext.handleResponse) {
@@ -246,7 +257,9 @@ function respondToRequest(
 
         const response = new Response(stream, {
           status: message.status,
-          headers: { "Content-Type": "text/plain" },
+          headers: {
+            "Content-Type": message.contentType ?? "text/x-component",
+          },
         });
 
         resolve(response);
@@ -318,6 +331,9 @@ const createUpdateStreamFromSocket = (
   const stream = new ReadableStream({
     start(controller) {
       deferredStreamController.resolve(controller);
+    },
+    cancel() {
+      socket.removeEventListener("message", handler);
     },
   });
 
