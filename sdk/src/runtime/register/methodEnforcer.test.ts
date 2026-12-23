@@ -4,6 +4,7 @@ import {
   rscActionHandler,
   type RscActionHandlerDeps,
 } from "./methodEnforcer";
+import { redirect } from "../redirect";
 
 function createDeps(action: Function): RscActionHandlerDeps {
   return {
@@ -431,4 +432,72 @@ describe("native form actions", () => {
       expect(decodedAction).not.toHaveBeenCalled();
     },
   );
+});
+
+describe("redirect()", () => {
+  it("returns a thrown redirect as the result of a client call", async () => {
+    const action = vi.fn(() => redirect("/done"));
+
+    const result = await rscActionHandler(
+      postWithOrigin(SELF_ORIGIN),
+      createDeps(action),
+    );
+
+    expect(result).toBeInstanceOf(Response);
+    expect((result as Response).status).toBe(303);
+    expect((result as Response).headers.get("location")).toBe("/done");
+  });
+
+  it("returns a thrown redirect as the result of a native form action", async () => {
+    const formData = new FormData();
+    formData.append("$ACTION_ID_/actions.tsx#doThing", "");
+    const request = new Request("https://app.test/page", {
+      method: "POST",
+      headers: { Origin: SELF_ORIGIN },
+      body: formData,
+    });
+    const actionId = "/actions.tsx#doThing";
+    const onNativeActionResult = vi.fn();
+    const deps: RscActionHandlerDeps = {
+      getServerModuleExport: vi.fn().mockResolvedValue(vi.fn()),
+      decodeReply: vi.fn(),
+      decodeAction: vi.fn((_data, manifest) => {
+        Reflect.get(manifest, actionId);
+        return Promise.resolve(async () => redirect("/done"));
+      }),
+      serverManifest: { [actionId]: {} },
+      onNativeActionResult,
+    };
+
+    const result = await rscActionHandler(request, deps, { formData });
+
+    expect((result as Response).status).toBe(303);
+    expect((result as Response).headers.get("location")).toBe("/done");
+    expect(onNativeActionResult).toHaveBeenCalledWith(result, formData);
+  });
+
+  it("still throws a redirect Response the app throws itself", async () => {
+    const thrown = new Response(null, {
+      status: 302,
+      headers: { location: "/login" },
+    });
+    const action = vi.fn(() => {
+      throw thrown;
+    });
+
+    await expect(
+      rscActionHandler(postWithOrigin(SELF_ORIGIN), createDeps(action)),
+    ).rejects.toBe(thrown);
+  });
+
+  it("still throws a thrown non-redirect Response", async () => {
+    const unauthorized = new Response("Unauthorized", { status: 401 });
+    const action = vi.fn(() => {
+      throw unauthorized;
+    });
+
+    await expect(
+      rscActionHandler(postWithOrigin(SELF_ORIGIN), createDeps(action)),
+    ).rejects.toBe(unauthorized);
+  });
 });

@@ -4,6 +4,7 @@ import {
   getNativeFormAction,
   type NativeFormAction,
 } from "../register/methodEnforcer.js";
+import { isRedirectResponse } from "../redirect.js";
 import { RequestInfo } from "../requestInfo/types";
 import type { DocumentProps, LayoutProps } from "./types.js";
 
@@ -495,7 +496,9 @@ export function defineRoutes<T extends RequestInfo = RequestInfo>(
 
       // --- Main flow ---
       const hasActionUrl = url.searchParams.has("__rsc_action_id");
-      const handleAction = async (allowNativeFormAction = false) => {
+      const handleAction = async (
+        allowNativeFormAction = false,
+      ): Promise<Response | undefined> => {
         if (hasActionUrl) {
           requestInfo.rw.actionResult = await rscActionHandler(request);
         } else if (allowNativeFormAction) {
@@ -506,12 +509,23 @@ export function defineRoutes<T extends RequestInfo = RequestInfo>(
           if (nativeFormAction) {
             const matchedRequestInfo = getRequestInfo();
             matchedRequestInfo.isAction = true;
-            matchedRequestInfo.rw.actionResult = await rscActionHandler(
+            const actionResult = await rscActionHandler(
               request,
               nativeFormAction,
             );
+            // context(vhespanha, 2026-12-22): A document POST has no client
+            // to follow a redirect in the RSC payload. Send the redirect to
+            // the browser instead of re-rendering the page that posted. Always
+            // use 303 so the browser loads the target with a GET: a 307 or
+            // 308 would POST the form again and could run the action again.
+            if (isRedirectResponse(actionResult)) {
+              const headers = new Headers(actionResult.headers);
+              return new Response(null, { status: 303, headers });
+            }
+            matchedRequestInfo.rw.actionResult = actionResult;
           }
         }
+        return undefined;
       };
 
       try {
@@ -611,7 +625,10 @@ export function defineRoutes<T extends RequestInfo = RequestInfo>(
                 // All global and route-specific middlewares have run, so it's
                 // safe to handle any pending RSC action before rendering.
                 const isPage = isRouteComponent(componentHandler);
-                await handleAction(isPage);
+                const actionRedirect = await handleAction(isPage);
+                if (actionRedirect) {
+                  return actionRedirect;
+                }
 
                 // Final component/handler
                 if (isPage) {

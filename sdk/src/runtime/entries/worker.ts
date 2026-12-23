@@ -6,6 +6,7 @@ export * from "../lib/utils";
 export * from "../register/worker";
 export * from "../render/renderToStream";
 export * from "../render/renderToString";
+export * from "../redirect";
 export * from "../requestInfo/types";
 export * from "../requestInfo/utils";
 export * from "../requestInfo/worker";
