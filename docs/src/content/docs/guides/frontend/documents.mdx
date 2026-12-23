@@ -64,26 +64,19 @@ RedwoodSDK renders your page inside a `<div id="hydrate-root">` element and pass
 
 On the client, React hydrates into `#hydrate-root`, so your Document must render `children`. The empty `#rwsdk-app-end` element after your page is a marker RedwoodSDK uses while streaming. Leave it in place, and keep in mind that it is the last child of `#hydrate-root`, not your page.
 
-Because `#hydrate-root` sits between `<body>` and your page, it is part of the CSS height chain. App-shell layouts that give `html` and `body` `height: 100%` and expect the page to fill the viewport (for example, so that inner panes scroll on their own) lose the height there. Pass it on to `#hydrate-root`, and let your page's root element fill it:
+Because `#hydrate-root` sits between `<body>` and your page, it is part of the CSS height chain. App-shell layouts that give `html` and `body` `height: 100%` and expect the page to fill the viewport (for example, so that inner panes scroll on their own) lose the height there. To take the wrapper out of the layout, add:
 
 ```css title="src/app/styles.css"
-html,
-body,
 #hydrate-root {
-  height: 100%;
-}
-
-#hydrate-root {
-  display: flex;
-  flex-direction: column;
-}
-
-/* your page's root element */
-.app-shell {
-  flex: 1;
-  min-height: 0;
+  display: contents;
 }
 ```
+
+You can then lay out your page as if it sat directly in `<body>`: `height: 100%` on its root element resolves against `body`, and if `body` is a flex or grid container, your page is one of its items.
+
+<Aside type="note">
+  With `display: contents`, `#hydrate-root` has no box of its own, so a background or padding on it has no effect. Put those on `body` or on your page's root element. If `body` is a flex or grid container, the empty `#rwsdk-app-end` element is one of its items too, so it can take up a `gap` or a grid row after your page.
+</Aside>
 
 ## Multiple Document Types
 
