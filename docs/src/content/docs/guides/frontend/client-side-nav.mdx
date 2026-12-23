@@ -48,6 +48,24 @@ Only internal links are intercepted: RedwoodSDK will only handle links pointing 
 
 Middleware still runs: Every navigation hits your server again — so auth checks, headers, and streaming behavior remain intact.
 
+## Files and API Routes
+
+A link, a `navigate()` call or a [server function redirect](/core/react-server-components/#returning-responses) can point to a route that returns something other than a page, such as a file or JSON. RedwoodSDK notices this from the response and lets the browser load the URL. A download leaves the current page as it is.
+
+The route is then **requested twice**: once by client-side navigation, and once by the browser. This matters if the URL only works once, such as a single-use download link. To send a single request, leave those URLs to the browser with `shouldIntercept`. It applies to links, `navigate()` and server function redirects:
+
+```tsx title="src/client.tsx"
+// [!code word:shouldIntercept]
+import { initClient, initClientNavigation } from "rwsdk/client";
+
+const { handleResponse, onHydrated } = initClientNavigation({
+  shouldIntercept: ({ toUrl }) => !toUrl.pathname.startsWith("/downloads/"),
+});
+initClient({ handleResponse, onHydrated });
+```
+
+For server function redirects only, you can also load the URL yourself in [`onActionResponse`](/core/react-server-components/#intercepting-action-responses) and return `true`.
+
 ## Showing Loading UI During Pending Navigation
 
 Client-side navigation updates the URL before the new RSC tree commits. If a
@@ -313,6 +331,7 @@ Initializes the client-side navigation. Call this function from your `client.tsx
   - `scrollToTop` (boolean, default: `true`): Whether to scroll to the top after navigation
   - `scrollBehavior` (`'instant' | 'smooth' | 'auto'`, default: `'instant'`): How scrolling happens
   - `onNavigate` (function, optional): Callback executed after history push but before RSC fetch
+  - `shouldIntercept` (function, optional): Receives `{ toUrl, fromUrl, element }`. Return `false` to let the browser load the URL instead (see [Files and API Routes](#files-and-api-routes))
 
 **Example:**
 

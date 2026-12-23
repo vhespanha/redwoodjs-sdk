@@ -162,6 +162,68 @@ function getUrlPathKey(url: URL) {
   return `${url.pathname ?? ""}${url.search ?? ""}` || getLocationPathKey();
 }
 
+/**
+ * Thrown by a transport when a navigation is answered with something other
+ * than an RSC payload, such as a file or an API response.
+ */
+export class NonRscNavigationError extends Error {
+  constructor() {
+    super("The navigation target did not return an RSC payload");
+    this.name = "NonRscNavigationError";
+  }
+}
+
+export function assertRscNavigationResponse(response: Response) {
+  const contentType = response.headers.get("content-type")?.toLowerCase();
+
+  // Errors and HTTP redirects are left to `handleResponse`.
+  if (!response.ok || contentType?.startsWith("text/x-component")) {
+    return;
+  }
+
+  // The browser requests the target again, so stop downloading this copy.
+  void response.body?.cancel().catch(() => {});
+  throw new NonRscNavigationError();
+}
+
+// A navigation changes the URL before its page renders. While one is in
+// flight, this keeps the URL of the page that is still on screen.
+let inFlight: { id: number; hrefOnScreen: string } | null = null;
+
+function startNavigation(url: URL, hrefOnScreen: string) {
+  const { id } = beginPendingNavigation(url);
+  inFlight = { id, hrefOnScreen: inFlight?.hrefOnScreen ?? hrefOnScreen };
+  return inFlight;
+}
+
+/** Returns false when a newer navigation has replaced this one. */
+function settleNavigation(id: number) {
+  if (inFlight?.id !== id) {
+    return false;
+  }
+  inFlight = null;
+  return true;
+}
+
+/**
+ * Lets the browser load a navigation target that does not render a page.
+ *
+ * If the target is a download, the page on screen stays open. So first give
+ * the current history entry, which already has the target's URL, the URL of
+ * that page again.
+ */
+function loadNonRscTarget(href: string, hrefOnScreen: string) {
+  const urlOnScreen = new URL(hrefOnScreen);
+  scrollRestoration?.clearPendingScroll();
+  scrollRestoration?.replaceEntry(urlOnScreen.href, urlOnScreen, {
+    x: window.scrollX,
+    y: window.scrollY,
+  });
+  currentPathKey = getUrlPathKey(urlOnScreen);
+  currentUrl = urlOnScreen;
+  window.location.replace(href);
+}
+
 export interface NavigateOptions {
   history?: "push" | "replace";
   onNavigate?: () => Promise<void> | void;
@@ -196,6 +258,7 @@ export async function navigate(
   }
 
   const url = toUrl;
+  const hrefBefore = window.location.href;
 
   const scrollToTop = options.info?.scrollToTop ?? true;
   const scrollBehavior = (options.info?.scrollBehavior ??
@@ -220,15 +283,24 @@ export async function navigate(
     scrollRestoration?.recordCurrentPosition(window.scrollX, window.scrollY);
   }
 
-  const pendingNavigation = beginPendingNavigation(url);
+  const navigation = startNavigation(url, hrefBefore);
 
   try {
     await options.onNavigate?.();
 
     await globalThis.__rsc_callServer(null, null, "navigation");
-    currentUrl = url;
+    if (settleNavigation(navigation.id)) {
+      currentUrl = url;
+    }
   } catch (error) {
-    abortPendingNavigation(pendingNavigation.id);
+    abortPendingNavigation(navigation.id);
+    const isLatest = settleNavigation(navigation.id);
+    if (error instanceof NonRscNavigationError) {
+      if (isLatest) {
+        loadNonRscTarget(url.href, navigation.hrefOnScreen);
+      }
+      return;
+    }
     // context(justinvdm, 30 Jul 2026): The navigation failed after history
     // and currentPathKey were already advanced. Repair the bookkeeping so a
     // later popstate to the failed target is not swallowed as a hash-only
@@ -239,6 +311,61 @@ export async function navigate(
     currentUrl = committedUrl;
     recoverFromNavigationError({ error, href: url.href });
     throw error;
+  }
+}
+
+/**
+ * Resolves the target of a redirect returned by a server function. Returns
+ * null, and logs an error, when the target is not an HTTP(S) URL: a
+ * `javascript:` URL would run as a script in this page.
+ */
+export function resolveActionRedirect(location: string) {
+  const url = new URL(location, window.location.href);
+
+  if (url.protocol !== "http:" && url.protocol !== "https:") {
+    console.error(
+      `[rwsdk] blocked an unsafe redirect from a server function: "${url.protocol}" is not http: or https:`,
+    );
+    return null;
+  }
+
+  return url;
+}
+
+/**
+ * Follows a redirect returned by a server function. Same-origin targets go
+ * through `navigate()`, so client state survives when client navigation is
+ * enabled (and it falls back to a document load when it is not). Other
+ * origins always get a document load. Resolves once the navigation settles.
+ */
+export async function followActionRedirect(location: string) {
+  const url = resolveActionRedirect(location);
+  if (!url) {
+    return;
+  }
+
+  // Other origins need a document load. So do targets with a fragment: links
+  // leave those to the browser too, so it scrolls to the anchor.
+  if (url.origin !== window.location.origin || url.hash) {
+    window.location.href = url.href;
+    return;
+  }
+
+  // The server function may have changed data that a prefetched payload still
+  // holds. Start a new cache generation so the redirect target is fetched.
+  onNavigationCommit(undefined, clientNavigationOptions.cacheStorage);
+
+  try {
+    // Pass the full URL. A path like `//other.example` alone would be read as
+    // a URL on another site.
+    await navigate(url.href, {
+      // A redirect back to the current page refreshes it, as a document
+      // load to the same URL would, without adding a history entry.
+      history: getUrlPathKey(url) === getLocationPathKey() ? "replace" : "push",
+      onNavigate: clientNavigationOptions.onNavigate,
+    });
+  } catch {
+    // navigate() already started recovery before rethrowing.
   }
 }
 
@@ -319,7 +446,6 @@ export function initClientNavigation(opts: ClientNavigationOptions = {}) {
       event.preventDefault();
 
       await navigate(href, { history: "push", onNavigate: opts.onNavigate });
-      currentUrl = toUrl;
     },
     true,
   );
@@ -346,13 +472,21 @@ export function initClientNavigation(opts: ClientNavigationOptions = {}) {
     currentUrl = toUrl;
 
     scrollRestoration?.restorePopStateScroll();
-    const pendingNavigation = beginPendingNavigation(window.location.href);
+    const navigation = startNavigation(toUrl, fromUrl.href);
 
     try {
       await opts.onNavigate?.();
       await globalThis.__rsc_callServer(null, null, "navigation");
+      settleNavigation(navigation.id);
     } catch (error) {
-      abortPendingNavigation(pendingNavigation.id);
+      abortPendingNavigation(navigation.id);
+      const isLatest = settleNavigation(navigation.id);
+      if (error instanceof NonRscNavigationError) {
+        if (isLatest) {
+          loadNonRscTarget(toUrl.href, navigation.hrefOnScreen);
+        }
+        return;
+      }
       // context(justinvdm, 30 Jul 2026): Same failure repair as navigate() —
       // the browser already changed the URL, so recover to the (now current)
       // location and restore the bookkeeping for retries. Rethrowing keeps

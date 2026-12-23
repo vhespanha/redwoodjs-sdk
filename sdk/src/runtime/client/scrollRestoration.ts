@@ -24,6 +24,7 @@ export interface ScrollRestorationController {
   replaceEntry(href: string, url: URL, initialPosition: ScrollPosition): void;
   restorePopStateScroll(): void;
   setPendingScroll(pendingScroll: PendingScroll): void;
+  clearPendingScroll(): void;
   applyPendingScroll(): void;
 }
 
@@ -217,6 +218,10 @@ export function createScrollRestoration(): ScrollRestorationController {
     setPendingScroll(nextPendingScroll: PendingScroll) {
       pendingScroll = nextPendingScroll;
       this.recordCurrentPosition(nextPendingScroll.x, nextPendingScroll.y);
+    },
+
+    clearPendingScroll() {
+      pendingScroll = null;
     },
 
     applyPendingScroll() {

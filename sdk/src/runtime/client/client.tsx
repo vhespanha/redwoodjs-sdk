@@ -42,6 +42,10 @@ export type {
 } from "./navigationState.js";
 export type { ActionResponseData, RscPayloadMeta } from "./types";
 
+import {
+  assertRscNavigationResponse,
+  followActionRedirect,
+} from "./navigation.js";
 import { getCachedNavigationResponse } from "./navigationCache.js";
 import { NavigationPayloadProvider } from "./navigationPending.js";
 import {
@@ -134,7 +138,7 @@ export const fetchTransport: Transport = (transportContext) => {
       return true;
     };
 
-    const processActionResponse = (rawActionResult: any) => {
+    const processActionResponse = async (rawActionResult: any) => {
       if (isActionResponse(rawActionResult)) {
         const actionResponse = rawActionResult.__rw_action_response;
         const handledByHook =
@@ -146,7 +150,7 @@ export const fetchTransport: Transport = (transportContext) => {
             actionResponse.status >= 300 && actionResponse.status < 400;
 
           if (location && isRedirect) {
-            window.location.href = location;
+            await followActionRedirect(location);
             return undefined;
           }
 
@@ -173,6 +177,10 @@ export const fetchTransport: Transport = (transportContext) => {
       const shouldContinue = transportContext.handleResponse(response);
       if (!shouldContinue) {
         return undefined as any;
+      }
+
+      if (source === "navigation") {
+        assertRscNavigationResponse(response);
       }
 
       // Continue with the response if handler returned true
@@ -207,6 +215,10 @@ export const fetchTransport: Transport = (transportContext) => {
     if (response.status >= 300 && response.status < 400 && location) {
       window.location.href = location;
       return undefined as any;
+    }
+
+    if (source === "navigation") {
+      assertRscNavigationResponse(response);
     }
 
     const streamData = createFromFetch(Promise.resolve(response), {

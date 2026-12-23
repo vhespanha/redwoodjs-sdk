@@ -38,7 +38,11 @@ This `__rw_action_response` object is then safely embedded in the RSC payload an
 
 On the client, the transport layer receives the RSC payload and materializes the action result. Before returning the result to the caller, the framework checks if the result contains the `__rw_action_response` abstraction using the `isActionResponse` helper.
 
-If a response abstraction is found with a [3xx redirect status code](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Redirections) and a `location` header, the framework automatically performs the redirect using `window.location.href`.
+If a response abstraction is found with a [3xx redirect status code](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Redirections) and a `location` header, the framework automatically follows the redirect:
+
+- A same-origin target goes through `navigate()`, so client state survives when client-side navigation is enabled. Without it, `navigate()` loads the document.
+- Another origin, or a target with a fragment, is loaded as a document. So is every target when the deprecated realtime transport is in use.
+- A target that is not `http:` or `https:` is not followed, and an error is logged. A `javascript:` URL would otherwise run in the page, which matters when the target comes from user input such as `?next=`.
 
 ### 3. Interception (`onActionResponse`)
 

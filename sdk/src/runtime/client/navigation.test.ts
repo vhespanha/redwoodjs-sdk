@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  followActionRedirect,
   initClientNavigation,
   navigate,
+  NonRscNavigationError,
   validateClickEvent,
 } from "./navigation";
 import {
@@ -369,6 +371,192 @@ describe("full-reload opt-out (data-reload and shouldIntercept)", () => {
     );
     expect(window.history.pushState).toHaveBeenCalled();
     expect((globalThis as any).__rsc_callServer).toHaveBeenCalled();
+  });
+
+  describe("target that does not render a page", () => {
+    beforeEach(() => {
+      (globalThis as any).__rsc_callServer = vi
+        .fn()
+        .mockRejectedValue(new NonRscNavigationError());
+      vi.mocked(window.location.replace).mockClear();
+    });
+
+    it("restores the URL on screen, then lets the browser load the target", async () => {
+      const onNavigationError = vi.fn();
+      initClientNavigation({ onNavigationError });
+
+      await navigate("/report.csv");
+
+      expect(vi.mocked(window.history.replaceState).mock.lastCall?.[2]).toEqual(
+        new URL("http://localhost/"),
+      );
+      expect(window.location.replace).toHaveBeenCalledWith(
+        "http://localhost/report.csv",
+      );
+      expect(onNavigationError).not.toHaveBeenCalled();
+      expect(getNavigationSnapshot().pending).toBeNull();
+    });
+
+    it("reports the page on screen as the origin of the next navigation", async () => {
+      const shouldIntercept = vi.fn((_args: { fromUrl: URL }) => true);
+      initClientNavigation({ shouldIntercept });
+      const { fakeTarget } = createFakeAnchor({ href: "/report.csv" });
+
+      await capturedClickHandler!(createFakeClickEvent(fakeTarget));
+      await navigate("/about");
+
+      expect(shouldIntercept.mock.lastCall?.[0].fromUrl.href).toBe(
+        "http://localhost/",
+      );
+    });
+
+    it("keeps a URL that the app itself put in the address bar", async () => {
+      initClientNavigation();
+      window.location.href = "http://localhost/list?q=foo#top";
+
+      await navigate("/report.csv");
+
+      expect(vi.mocked(window.history.replaceState).mock.lastCall?.[2]).toEqual(
+        new URL("http://localhost/list?q=foo#top"),
+      );
+    });
+
+    it("does not load the target once a newer navigation has started", async () => {
+      initClientNavigation();
+      let answerFirst!: (error: Error) => void;
+      (globalThis as any).__rsc_callServer
+        .mockReset()
+        .mockImplementationOnce(
+          () => new Promise((_, reject) => (answerFirst = reject)),
+        )
+        .mockResolvedValue(undefined);
+
+      const first = navigate("/report.csv");
+      await vi.waitFor(() => expect(answerFirst).toBeDefined());
+      await navigate("/about");
+      answerFirst(new NonRscNavigationError());
+      await first;
+
+      expect(window.location.replace).not.toHaveBeenCalled();
+    });
+
+    it("does not scroll a page that stays open", async () => {
+      (window as any).fetch = vi.fn();
+      const { onHydrated } = initClientNavigation();
+
+      await navigate("/report.csv");
+      onHydrated();
+
+      expect(window.scrollTo).not.toHaveBeenCalled();
+    });
+
+    it("loads the target of a back/forward navigation", async () => {
+      initClientNavigation();
+      window.location.href = "http://localhost/report.csv";
+      window.location.pathname = "/report.csv";
+
+      await capturedPopstateHandler!();
+
+      expect(vi.mocked(window.history.replaceState).mock.lastCall?.[2]).toEqual(
+        new URL("http://localhost/"),
+      );
+      expect(window.location.replace).toHaveBeenCalledWith(
+        "http://localhost/report.csv",
+      );
+    });
+  });
+
+  describe("followActionRedirect", () => {
+    beforeEach(() => {
+      (window as any).fetch = vi.fn();
+    });
+
+    it("navigates on the client to a same-origin target", async () => {
+      initClientNavigation();
+
+      await followActionRedirect("http://localhost/about");
+
+      expect(window.location.href).toBe("http://localhost/");
+      expect(window.history.pushState).toHaveBeenCalled();
+      expect((globalThis as any).__rsc_callServer).toHaveBeenCalledWith(
+        null,
+        null,
+        "navigation",
+      );
+    });
+
+    it("keeps a same-origin path that starts with two slashes on this site", async () => {
+      initClientNavigation({ shouldIntercept: () => false });
+
+      await followActionRedirect("http://localhost//other.example/x");
+
+      expect(window.location.href).toBe("http://localhost//other.example/x");
+    });
+
+    it("does a document load for another origin", async () => {
+      initClientNavigation();
+
+      await followActionRedirect("https://elsewhere.example/landing");
+
+      expect(window.location.href).toBe("https://elsewhere.example/landing");
+      expect((globalThis as any).__rsc_callServer).not.toHaveBeenCalled();
+    });
+
+    it("does a document load for a target with a fragment", async () => {
+      initClientNavigation();
+
+      await followActionRedirect("/post/1#comments");
+
+      expect(window.location.href).toBe("http://localhost/post/1#comments");
+      expect((globalThis as any).__rsc_callServer).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      "javascript:alert(1)",
+      "JavaScript:alert(1)",
+      "data:text/html,hi",
+      "blob:http://localhost/1234",
+    ])("does not follow %s", async (location) => {
+      const consoleError = vi
+        .spyOn(console, "error")
+        .mockImplementation(() => {});
+      initClientNavigation();
+
+      await followActionRedirect(location);
+
+      expect(window.location.href).toBe("http://localhost/");
+      expect((globalThis as any).__rsc_callServer).not.toHaveBeenCalled();
+      expect(consoleError).toHaveBeenCalledOnce();
+      consoleError.mockRestore();
+    });
+
+    it("replaces the history entry when redirecting to the current page", async () => {
+      initClientNavigation();
+
+      await followActionRedirect("/");
+
+      expect(window.history.replaceState).toHaveBeenCalled();
+      expect(window.history.pushState).not.toHaveBeenCalled();
+      expect((globalThis as any).__rsc_callServer).toHaveBeenCalled();
+    });
+
+    it("runs the onNavigate callback given to initClientNavigation", async () => {
+      const onNavigate = vi.fn();
+      initClientNavigation({ onNavigate });
+
+      await followActionRedirect("/about");
+
+      expect(onNavigate).toHaveBeenCalledOnce();
+    });
+
+    it("does a document load when shouldIntercept declines the target", async () => {
+      initClientNavigation({ shouldIntercept: () => false });
+
+      await followActionRedirect("/api/export.csv");
+
+      expect(window.location.href).toBe("http://localhost/api/export.csv");
+      expect((globalThis as any).__rsc_callServer).not.toHaveBeenCalled();
+    });
   });
 });
 

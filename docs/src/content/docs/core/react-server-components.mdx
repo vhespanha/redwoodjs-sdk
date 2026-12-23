@@ -210,7 +210,7 @@ Context is a way to share data globally between server components on a per-reque
 Server Functions can return standard `Response` objects, which is particularly useful for performing redirects or setting custom headers after an action completes.
 
 When a `Response` is returned, RedwoodSDK automatically handles it:
-- **Redirects:** If the response has a 3xx status code and a `Location` header, the client will automatically redirect.
+- **Redirects:** If the response has a 3xx status code and a `Location` header, the client will automatically redirect. With [client-side navigation](/guides/frontend/client-side-nav/#files-and-api-routes) enabled, a redirect to the same origin keeps the page's client state. Only `http:` and `https:` targets are followed.
 - **Custom Responses:** Other response types are also supported, and their metadata (status, headers) is made available on the client.
 
 ```tsx title="src/pages/todos/functions.tsx"
