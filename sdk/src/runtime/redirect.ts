@@ -15,6 +15,13 @@ const REDIRECT_SIGNAL = Symbol.for("rwsdk.redirect");
  *
  * Headers set on `requestInfo.response` (e.g. `Set-Cookie`) are kept.
  *
+ * Because it throws, call it outside `try`/`catch`: a `catch` block around it
+ * swallows the redirect.
+ *
+ * Use it only in server functions, and in code they call. In a page, route
+ * handler or middleware it is not handled as a redirect: `except` handlers
+ * receive it as an error. Return a redirect `Response` there instead.
+ *
  * @example
  * ```ts
  * "use server";

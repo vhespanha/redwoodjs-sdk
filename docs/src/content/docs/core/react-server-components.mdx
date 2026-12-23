@@ -120,7 +120,31 @@ export async function addTodo(formData: FormData) {
 }
 ```
 
-`redirect()` throws, so code after it does not run, and you can call it from a helper or a `serverAction` interruptor. Its return type is `never`, so a server function that ends with it still type-checks as a `<form action>`. RedwoodSDK handles the redirect itself: `except` handlers do not receive it as an error. Headers you set on `requestInfo.response`, such as a `Set-Cookie` header, are sent with the redirect.
+`redirect()` throws, so code after it does not run, and you can call it from a helper or a `serverAction` interruptor. Its return type is `never`, so a server function that ends with it still type-checks as a `<form action>`. RedwoodSDK handles the redirect itself: `except` handlers do not receive it as an error. Headers you set on `requestInfo.response`, such as `Set-Cookie` headers, are sent with the redirect.
+
+<Aside type="caution" title="Call redirect() outside try/catch">
+
+Because `redirect()` throws, a `catch` block around it catches the redirect, and the user stays on the form. Put only the work that can fail inside `try`, and call `redirect()` after it:
+
+```tsx
+export async function addTodo(formData: FormData) {
+  try {
+    await db.todo.create({ data: { title: formData.get("title") } });
+  } catch (error) {
+    console.error(error);
+    return;
+  }
+  redirect("/todos"); // [!code highlight]
+}
+```
+
+</Aside>
+
+`redirect()` is for server functions only. RedwoodSDK does not handle it in a page, route handler, or middleware: `except` handlers receive it as an error, headers set on `requestInfo.response` are lost if no handler catches it, and client-side navigation to a page that calls it does not redirect. Return a redirect `Response` there instead:
+
+```tsx
+return new Response(null, { status: 302, headers: { Location: "/login" } });
+```
 
 ### `serverQuery` and `serverAction`
 
