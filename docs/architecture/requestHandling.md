@@ -18,6 +18,8 @@ All incoming requests are processed through a single, unified loop that works th
 
 5.  **Route Execution:** The matched route's handler runs to generate a response. A React page can use the result of a native form submission to restore its form state in the returned HTML. The loop then terminates.
 
+Before the Worker sends the response, it adds the headers set on `requestInfo.response`. If the response already has a header, its own value wins. `Set-Cookie` is the exception, because each cookie is a separate header: the Worker sends the cookies from both places, with the response's own cookies last so that they win when names match. It skips a cookie that the response already carries.
+
 This single-pass, short-circuiting model is more resilient than a fixed multi-stage pipeline, as it guarantees that only the middleware relevant to a specific request is ever executed.
 
 ## Technical Challenges in Request Handling

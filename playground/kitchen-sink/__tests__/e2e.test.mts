@@ -39,6 +39,56 @@ testDevAndDeploy(
   },
 );
 
+testDevAndDeploy(
+  "a returned Response keeps every cookie set on requestInfo.response",
+  async ({ url }) => {
+    const response = await fetch(new URL("/cookies/redirect", url), {
+      redirect: "manual",
+    });
+    expect(response.status).toBe(302);
+    expect(response.headers.getSetCookie()).toEqual([
+      "session=new; Path=/",
+      "legacy=; Path=/; Max-Age=0",
+    ]);
+  },
+);
+
+testDevAndDeploy(
+  "a returned Response adds its own cookies after those on requestInfo.response",
+  async ({ url }) => {
+    const response = await fetch(new URL("/cookies/own", url));
+    // Browsers keep the last cookie of a given name, so the Response's own
+    // session cookie has to come after the one from requestInfo.response.
+    expect(response.headers.getSetCookie()).toEqual([
+      "session=new; Path=/",
+      "legacy=; Path=/; Max-Age=0",
+      "session=own; Path=/",
+      "theme=dark; Path=/",
+    ]);
+    expect(response.headers.get("x-source")).toBe("response");
+  },
+);
+
+testDevAndDeploy(
+  "cookies set on requestInfo.response are sent once",
+  async ({ url }) => {
+    // One route passes requestInfo.response.headers to its Response, the
+    // others render a page as HTML and as an RSC payload.
+    for (const path of [
+      "/cookies/forwarded",
+      "/cookies/page",
+      "/cookies/page?__rsc",
+    ]) {
+      const response = await fetch(new URL(path, url));
+      expect(response.status).toBe(200);
+      expect(response.headers.getSetCookie(), path).toEqual([
+        "session=new; Path=/",
+        "legacy=; Path=/; Max-Age=0",
+      ]);
+    }
+  },
+);
+
 testDevAndDeploy("error handling demo is visible", async ({ page, url }) => {
   await page.goto(url);
 
