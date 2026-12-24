@@ -17,14 +17,26 @@ interface TransformResult {
   map?: any;
 }
 
+export type ReExport = {
+  localName: string;
+  originalName: string;
+  moduleSpecifier: string;
+};
+
 type ExportInfoCompat = {
   localFunctions: Set<string>;
   localBindings: Map<string, string>;
-  reExports: Array<{
-    localName: string;
-    originalName: string;
-    moduleSpecifier: string;
-  }>;
+  reExports: ReExport[];
+  // Local exports whose binding is imported: `import { x } from "./y"; export { x }`
+  importedExports: ReExport[];
+};
+
+const parseCode = (code: string, normalizedId: string): SgRoot => {
+  const ext = path.extname(normalizedId).toLowerCase();
+  return sgParse(
+    ext === ".tsx" || ext === ".jsx" ? Lang.Tsx : SgLang.TypeScript,
+    code,
+  );
 };
 
 export const findExportedFunctions = (
@@ -48,16 +60,9 @@ export const findExportInfo = (
 
   for (const exportInfo of exportInfos) {
     if (exportInfo.isReExport && exportInfo.moduleSpecifier) {
-      // For re-exports, we need to determine the original name by parsing the code
       // For "export { default as multiply }", we want localName="multiply", originalName="default"
       // For "export { sum }", we want localName="sum", originalName="sum"
-
-      let originalName = exportInfo.name;
-
-      // Check if this is a default re-export with alias
-      if (exportInfo.isDefault && exportInfo.alias) {
-        originalName = "default";
-      }
+      const originalName = exportInfo.originalName ?? exportInfo.name;
 
       reExports.push({
         localName: exportInfo.name,
@@ -85,6 +90,25 @@ export const findExportInfo = (
     }
   }
 
+  const root = parseCode(code, normalizedId || "file.ts");
+
+  const defaultExport = root
+    .root()
+    .find("export default $NAME")
+    ?.getMatch("NAME");
+  if (defaultExport?.kind() === "identifier") {
+    localBindings.set("default", defaultExport.text());
+  }
+
+  const imports = findImports(root);
+  const importedExports: ReExport[] = [];
+  for (const localName of localFunctions) {
+    const imported = imports.get(localBindings.get(localName) ?? localName);
+    if (imported) {
+      importedExports.push({ localName, ...imported });
+    }
+  }
+
   log(
     "Found %d local functions: %O",
     localFunctions.size,
@@ -96,8 +120,46 @@ export const findExportInfo = (
     reExports.map((r) => `${r.localName} from ${r.moduleSpecifier}`),
   );
 
-  return { localFunctions, localBindings, reExports };
+  return { localFunctions, localBindings, reExports, importedExports };
 };
+
+// Maps each imported local binding to its name in the module it comes from
+function findImports(root: SgRoot): Map<string, Omit<ReExport, "localName">> {
+  const imports = new Map<string, Omit<ReExport, "localName">>();
+
+  for (const statement of root.root().children()) {
+    if (statement.kind() !== "import_statement") continue;
+
+    const moduleSpecifier = statement.field("source")?.text().slice(1, -1);
+    const clause = statement
+      .children()
+      .find((child) => child.kind() === "import_clause");
+    if (!moduleSpecifier || !clause) continue;
+
+    const defaultImport = clause
+      .children()
+      .find((child) => child.kind() === "identifier");
+    if (defaultImport) {
+      imports.set(defaultImport.text(), {
+        originalName: "default",
+        moduleSpecifier,
+      });
+    }
+
+    for (const specifier of clause.findAll({
+      rule: { kind: "import_specifier" },
+    })) {
+      const originalName = specifier.field("name")?.text();
+      if (!originalName) continue;
+      imports.set(specifier.field("alias")?.text() ?? originalName, {
+        originalName,
+        moduleSpecifier,
+      });
+    }
+  }
+
+  return imports;
+}
 
 // Helper function to find default function names using ast-grep
 function findDefaultFunctionName(
@@ -182,6 +244,8 @@ export const transformServerFunctions = (
   normalizedId: string,
   environment: "client" | "worker" | "ssr",
   serverFiles: Set<string>,
+  // The `importedExports` of this file that another "use server" module provides
+  serverReExports: ReExport[] = [],
 ): TransformResult | undefined => {
   if (!serverFiles.has(normalizedId) && !hasDirective(code, "use server")) {
     return;
@@ -202,7 +266,11 @@ export const transformServerFunctions = (
       );
 
     const exportInfo = findExportInfo(code, normalizedId);
-    const reExportNames = new Set(exportInfo.reExports.map((r) => r.localName));
+    // The defining module knows the method and source of a function, so a function
+    // imported from another "use server" module is re-exported from there. Other
+    // modules must not reach the client, so their functions get a reference here.
+    const reExports = [...exportInfo.reExports, ...serverReExports];
+    const reExportNames = new Set(reExports.map((r) => r.localName));
     const allExports = new Set(
       Array.from(exportInfo.localFunctions).filter(
         (name) => !reExportNames.has(name),
@@ -218,8 +286,9 @@ export const transformServerFunctions = (
     // Generate completely new code for SSR
     const s = new MagicString("");
     const hasDefExport =
-      hasDefaultExport(code, normalizedId) ||
-      exportInfo.localBindings.has("default");
+      !reExportNames.has("default") &&
+      (hasDefaultExport(code, normalizedId) ||
+        exportInfo.localBindings.has("default"));
     if (allExports.size > 0 || hasDefExport) {
       if (environment === "ssr") {
         s.append('import { createServerReference } from "rwsdk/__ssr";\n\n');
@@ -228,13 +297,11 @@ export const transformServerFunctions = (
       }
     }
 
-    for (const reExport of exportInfo.reExports) {
+    for (const reExport of reExports) {
       const reExportStatement =
-        reExport.originalName === "default"
-          ? `export { default as ${reExport.localName} } from ${JSON.stringify(reExport.moduleSpecifier)};\n`
-          : reExport.originalName === reExport.localName
-            ? `export { ${reExport.originalName} } from ${JSON.stringify(reExport.moduleSpecifier)};\n`
-            : `export { ${reExport.originalName} as ${reExport.localName} } from ${JSON.stringify(reExport.moduleSpecifier)};\n`;
+        reExport.originalName === reExport.localName
+          ? `export { ${reExport.originalName} } from ${JSON.stringify(reExport.moduleSpecifier)};\n`
+          : `export { ${reExport.originalName} as ${reExport.localName} } from ${JSON.stringify(reExport.moduleSpecifier)};\n`;
 
       s.append(reExportStatement);
       log(
@@ -246,14 +313,11 @@ export const transformServerFunctions = (
       );
     }
 
-    if (exportInfo.reExports.length > 0 && allExports.size > 0) {
+    if (reExports.length > 0 && allExports.size > 0) {
       s.append("\n");
     }
 
-    const ext = path.extname(normalizedId).toLowerCase();
-    const lang =
-      ext === ".tsx" || ext === ".jsx" ? Lang.Tsx : SgLang.TypeScript;
-    const root = sgParse(lang, code);
+    const root = parseCode(code, normalizedId);
 
     for (const name of allExports) {
       if (name !== "default" && name !== defaultFunctionName) {
@@ -329,15 +393,20 @@ export const transformServerFunctions = (
     // Add imports at the very beginning
     let importsToAdd = [];
 
+    // `default` is a reserved word, so a default re-export needs another binding
+    const reExportBinding = (reExport: ReExport) =>
+      reExport.localName === "default"
+        ? "__defaultServerFunction__"
+        : reExport.localName;
+
     // Add imports for re-exported functions so they exist in scope
     for (const reExport of exportInfo.reExports) {
+      const binding = reExportBinding(reExport);
       // Fix the import statement - the originalName is what we import, localName is the alias
       const importStatement =
-        reExport.originalName === "default"
-          ? `import { default as ${reExport.localName} } from "${reExport.moduleSpecifier}";`
-          : reExport.originalName === reExport.localName
-            ? `import { ${reExport.originalName} } from "${reExport.moduleSpecifier}";`
-            : `import { ${reExport.originalName} as ${reExport.localName} } from "${reExport.moduleSpecifier}";`;
+        reExport.originalName === binding
+          ? `import { ${binding} } from "${reExport.moduleSpecifier}";`
+          : `import { ${reExport.originalName} as ${binding} } from "${reExport.moduleSpecifier}";`;
 
       importsToAdd.push(importStatement);
       log(
@@ -488,7 +557,7 @@ export const transformServerFunctions = (
       if (registeredFunctions.has(reExport.localName)) continue;
 
       registrationCalls.push(
-        `registerServerReference(${reExport.localName}, ${JSON.stringify(normalizedId)}, ${JSON.stringify(reExport.localName)})`,
+        `registerServerReference(${reExportBinding(reExport)}, ${JSON.stringify(normalizedId)}, ${JSON.stringify(reExport.localName)})`,
       );
       registeredFunctions.add(reExport.localName);
       log(

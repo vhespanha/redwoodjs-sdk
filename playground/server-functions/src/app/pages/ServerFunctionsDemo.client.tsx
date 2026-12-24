@@ -13,6 +13,12 @@ import defaultAction, {
   updateNameWithErrorResponse,
 } from "../actions";
 import listedDefaultAction, { getListed, postRenamed } from "../exportList";
+import reExportedDefaultQuery, {
+  getImported,
+  postReExported,
+  saveImported,
+} from "../exportForms";
+import defaultQuery from "../exportFormsSource";
 
 export function ServerFunctionsDemo({ save }: { save: () => Promise<string> }) {
   const [result, setResult] = useState<string>("");
@@ -70,6 +76,18 @@ export function ServerFunctionsDemo({ save }: { save: () => Promise<string> }) {
             <button id="query-listed-renamed" onClick={() => run(() => postRenamed())}>
               postRenamed (export list, POST)
             </button>
+            <button id="query-default" onClick={() => run(() => defaultQuery())}>
+              Default Query (declared first)
+            </button>
+            <button id="query-default-re-exported" onClick={() => run(() => reExportedDefaultQuery())}>
+              Default Query (re-exported)
+            </button>
+            <button id="query-re-exported-renamed" onClick={() => run(() => postReExported())}>
+              postReExported (renamed re-export, POST)
+            </button>
+            <button id="query-imported" onClick={() => run(() => getImported())}>
+              getImported (imported, then exported)
+            </button>
           </div>
         </section>
 
@@ -96,6 +114,9 @@ export function ServerFunctionsDemo({ save }: { save: () => Promise<string> }) {
             </button>
             <button id="action-listed-default" onClick={() => run(() => listedDefaultAction())}>
               Default Action (export list)
+            </button>
+            <button id="action-imported" onClick={() => run(() => saveImported())}>
+              saveImported (imported, then exported)
             </button>
           </div>
         </section>
