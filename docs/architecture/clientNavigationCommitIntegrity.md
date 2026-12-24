@@ -25,6 +25,8 @@ Navigation payloads commit as default-priority state updates rather than as tran
 
 Server-action payloads keep the transition path. Actions do not change the URL, so an interrupted action render cannot strand the address bar on a page the screen is not showing, and actions retain the responsiveness benefits of interruptible rendering.
 
+Payloads from `refresh()` use the transition path for the same reason: a refresh re-renders the current page and does not change the URL. The transition also keeps content inside visible Suspense boundaries on screen while its new data loads. Refreshes carry their own payload source (`"refresh"`), so they never settle a pending navigation, and a refresh is discarded once the user navigates to another page. "Navigates" means the SDK's own navigations: links, `navigate()` and back/forward. If the app changes the URL itself with the History API while a refresh is in flight, the refresh requests the page again at the new URL instead, so its payload still matches the address bar. It also requests the page again if another payload, such as a server function's, rendered in the meantime, so it cannot bring back older data. Both reasons share one limit: a refresh makes at most five requests and then rejects, so neither can make it loop. A failed refresh rejects and leaves the page as it is; there is no URL to repair, so it does not use navigation recovery.
+
 ### Detecting a missing commit
 
 The pending-navigation tracker described in [Client Navigation Pending Boundaries](./clientNavigationPending.md) records, for each navigation, that a commit is outstanding, and resolves that record only when the payload actually commits to the visible tree — not when the fetch finishes. A navigation whose commit never arrives is therefore an observable state: the pending record simply never resolves.
@@ -56,4 +58,4 @@ An alternative design would defer the history push until the payload commits, ma
 - A navigation that throws must not strand the browser: it recovers immediately, ending at a page whose content and URL agree.
 - A pending navigation resolves when it commits, is superseded, is aborted, is redirected away, or — if the watchdog is armed — its budget expires.
 - Watchdog recovery must always end at a page whose content and URL agree; that is why the default recovery is a hard navigation rather than a retry of the client-side pipeline.
-- Action payloads never change the commit semantics of navigation payloads, and vice versa.
+- Action and refresh payloads never change the commit semantics of navigation payloads, and vice versa.

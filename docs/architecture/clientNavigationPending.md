@@ -148,7 +148,7 @@ If metadata is omitted, `onHydrated` falls back to the historical behavior and t
 - A pending navigation resolves when it commits, is superseded, is aborted, is redirected away, or — if the opt-in commit watchdog is enabled — its watchdog times out (see [Client Navigation Commit Integrity](./clientNavigationCommitIntegrity.md)).
 - A navigation response may only update the tree if it still matches the current browser document URL.
 - Hash-only changes do not make an RSC navigation response stale.
-- Action payload commits do not resolve navigation pending state.
+- Action and refresh payload commits do not resolve navigation pending state.
 - Stale or redirected responses must not leave the pending promise unresolved.
 - The matching new payload must be allowed to render through `NavigationPending`; otherwise the boundary would block the update it is waiting for.
 

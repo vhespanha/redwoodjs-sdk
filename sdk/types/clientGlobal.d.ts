@@ -7,7 +7,7 @@ declare global {
   var __rsc_callServer: (
     id: any,
     args: any,
-    source?: "action" | "navigation" | "query",
+    source?: "action" | "navigation" | "query" | "refresh",
     method?: "GET" | "POST",
   ) => Promise<any>;
   var __rw: {
@@ -15,7 +15,7 @@ declare global {
     callServer: (
       id: any,
       args: any,
-      source?: "action" | "navigation" | "query",
+      source?: "action" | "navigation" | "query" | "refresh",
       method?: "GET" | "POST",
     ) => Promise<any>;
     upgradeToRealtime: (options?: { key?: string }) => Promise<void>;

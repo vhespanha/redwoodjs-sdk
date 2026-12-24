@@ -11,6 +11,8 @@ import {
   configureNavigationRecovery,
   getNavigationSnapshot,
   isPendingNavigationCommit,
+  isSameNavigationDocumentUrl,
+  notifyNavigationStart,
   recoverFromNavigationError,
   type NavigationErrorArgs,
   type NavigationTimeoutArgs,
@@ -175,18 +177,21 @@ export async function navigate(
   href: string,
   options: NavigateOptions = { history: "push" },
 ) {
+  const toUrl = new URL(href, window.location.href);
+
   if (!IS_CLIENT_NAVIGATION) {
+    notifyNavigationStart(toUrl);
     window.location.href = href;
     return;
   }
 
-  const toUrl = new URL(href, window.location.href);
   const fromUrl = currentUrl ?? new URL(window.location.href);
 
   if (
     clientNavigationOptions.shouldIntercept &&
     !shouldInterceptNavigation(clientNavigationOptions, toUrl, fromUrl)
   ) {
+    notifyNavigationStart(toUrl);
     if (options.history === "replace") {
       window.location.replace(href);
     } else {
@@ -240,6 +245,91 @@ export async function navigate(
     recoverFromNavigationError({ error, href: url.href });
     throw error;
   }
+}
+
+/**
+ * Re-renders the current page in place with fresh data from the server.
+ *
+ * Use it when server data changes outside of a navigation or server function,
+ * for example on a realtime, Server-Sent Events or WebSocket message.
+ *
+ * The URL and history stay as they are. Client state that React keeps across
+ * renders survives: scroll position, focus, form input and component state.
+ * Content inside Suspense boundaries stays visible while its new data loads.
+ * The response is never taken from the navigation prefetch cache. If the user
+ * navigates elsewhere while a refresh is in flight, the refresh is discarded;
+ * a refresh called during a navigation waits for it. If the app changes the URL
+ * itself, for example with `history.replaceState`, the page is requested again
+ * at the new URL. It is also requested again if a server function re-renders it
+ * in the meantime. Calls made while a refresh is in flight are combined into one
+ * more refresh after it, so the page ends up with data requested after the last
+ * call.
+ *
+ * The promise resolves once the whole new payload has been received. It rejects,
+ * leaving the page as it is, if the request fails, if the server responds with
+ * an HTTP error status, if the URL changes or something else renders during
+ * each of five requests, or if called before the page has hydrated. A redirect
+ * response is followed with a full page load.
+ *
+ * @example
+ * import { refresh } from "rwsdk/client";
+ *
+ * // In a client component, after hydration:
+ * const events = new EventSource("/events");
+ * events.addEventListener("message", () => {
+ *   refresh().catch(console.error);
+ * });
+ */
+export function refresh(): Promise<void> {
+  if (!activeRefresh) {
+    activeRefresh = refreshCurrentPage().finally(() => {
+      activeRefresh = null;
+    });
+    return activeRefresh;
+  }
+
+  // context(vhespanha, 22 Dec 2026): Every refresh requests the same URL, so
+  // the stale-response checks (which compare URLs) cannot tell an older
+  // refresh from a newer one. Run one at a time: calls made meanwhile share a
+  // single follow-up refresh that starts once the active one settles.
+  queuedRefresh ??= activeRefresh
+    .catch(() => {})
+    .then(() => {
+      queuedRefresh = null;
+      return refresh();
+    });
+  return queuedRefresh;
+}
+
+let activeRefresh: Promise<void> | null = null;
+let queuedRefresh: Promise<void> | null = null;
+
+async function refreshCurrentPage() {
+  if (!globalThis.__rw?.hydrated) {
+    // Before hydration the client cannot commit a payload, so the fetched
+    // page would be dropped without a word.
+    throw new Error(
+      "RedwoodSDK: refresh() was called before the page hydrated. Call it once the page is interactive, for example from an event handler.",
+    );
+  }
+
+  // Every refresh requests the current URL, the same URL as a pending
+  // navigation that already changed it (or a back/forward to it). The
+  // stale-response checks compare URLs, so let that navigation settle first;
+  // otherwise its older payload could commit after the refresh.
+  let pending = getNavigationSnapshot().pending;
+  while (pending) {
+    await pending.promise;
+    pending = getNavigationSnapshot().pending;
+  }
+
+  // context(vhespanha, 22 Dec 2026): Not a navigate() to the current URL: a
+  // refresh adds no history entry, shows no navigation loading UI, and does
+  // not hard-reload (losing form input) when the request fails or
+  // shouldIntercept rejects the URL. Its own source keeps it out of the
+  // prefetch cache, which may hold an older copy of the current page (a
+  // layout often prefetches every section).
+  await globalThis.__rsc_callServer(null, null, "refresh", "GET");
 }
 
 /**
@@ -339,6 +429,8 @@ export function initClientNavigation(opts: ClientNavigationOptions = {}) {
     if (!shouldInterceptNavigation(opts, toUrl, fromUrl)) {
       // Let the browser finish the back/forward navigation as a full document
       // load so the target's Document and client program are loaded fresh.
+      // A refresh in flight must not render the target into this document.
+      notifyNavigationStart(toUrl);
       window.location.href = window.location.href;
       return;
     }
@@ -438,6 +530,19 @@ export function initClientNavigation(opts: ClientNavigationOptions = {}) {
     // onHydrated behavior and treat the commit as the pending navigation.
     if (isMatchingNavigationCommit) {
       commitPendingNavigation(meta?.href);
+    }
+
+    // A refresh may have rendered a URL the app set with `history.pushState`.
+    // Record it, or going back would look like a hash-only change and leave the
+    // refreshed page under the previous URL. Skip it if a navigation has moved
+    // on since the refresh.
+    if (
+      meta?.source === "refresh" &&
+      meta.href &&
+      isSameNavigationDocumentUrl(meta.href, window.location.href)
+    ) {
+      currentUrl = new URL(meta.href);
+      currentPathKey = getUrlPathKey(currentUrl);
     }
 
     // After each RSC hydration/update, increment generation and evict old caches,

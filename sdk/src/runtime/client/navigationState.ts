@@ -198,6 +198,26 @@ export function subscribeNavigationState(listener: NavigationListener) {
   };
 }
 
+const navigationStartListeners = new Set<(toUrl: URL) => void>();
+
+/**
+ * Calls `listener` when the user starts navigating through the SDK. Not called
+ * when the app changes the URL itself with the History API.
+ */
+export function subscribeNavigationStart(listener: (toUrl: URL) => void) {
+  navigationStartListeners.add(listener);
+
+  return () => {
+    navigationStartListeners.delete(listener);
+  };
+}
+
+export function notifyNavigationStart(toUrl: URL) {
+  for (const listener of navigationStartListeners) {
+    listener(toUrl);
+  }
+}
+
 export function getNavigationSnapshot() {
   return snapshot;
 }
@@ -219,6 +239,7 @@ export function beginPendingNavigation(url: string | URL) {
 
   updateSnapshot();
   notifyListeners();
+  notifyNavigationStart(targetUrl);
   supersededNavigation?.resolve();
 
   return pendingNavigation;

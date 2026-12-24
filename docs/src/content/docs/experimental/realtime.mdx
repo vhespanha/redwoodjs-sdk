@@ -290,6 +290,10 @@ export const SharedCounter = () => {
 };
 ```
 
+## Re-rendering the Page on Server Events
+
+`useSyncedState` syncs individual values. When a server event should instead update what your server components render, such as a new row in a list, call `refresh()` from `rwsdk/client` to re-render the current page in place. See [Refreshing the Current Page](/guides/frontend/client-side-nav#refreshing-the-current-page).
+
 ## Future Plans
 
 We are working on making this even more powerful out of the box:

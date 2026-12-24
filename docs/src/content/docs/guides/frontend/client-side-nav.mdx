@@ -222,6 +222,51 @@ The `navigate` function accepts two parameters:
   - `info.scrollToTop`: Whether to scroll to the top after navigation (default: `true`)
   - `info.scrollBehavior`: How to scroll - `'instant'` (default), `'smooth'`, or `'auto'`
 
+## Refreshing the Current Page
+
+When data on the server changes without the user doing anything, for example on a Server-Sent Events or WebSocket message, call `refresh()` to re-render the current page with fresh server data:
+
+```tsx title="Refresh when the server sends an event"
+"use client";
+
+import { useEffect } from "react";
+import { refresh } from "rwsdk/client";
+
+export function LiveUpdates() {
+  useEffect(() => {
+    const events = new EventSource("/events");
+    events.addEventListener("message", () => {
+      refresh().catch(console.error);
+    });
+    return () => events.close();
+  }, []);
+
+  return null;
+}
+```
+
+`refresh()` renders the current URL on the server again and commits the result in place, like the re-render after a server function:
+
+- The URL and history stay as they are.
+- The scroll position is kept. Focus, form input and component state survive, as with any React re-render.
+- It commits in a React transition, so content already on screen inside a `<Suspense>` boundary stays visible while its new data loads, instead of being replaced by the fallback.
+- It never uses a [prefetched](#prefetching-routes) response, so it always shows current data. As after any navigation, the page's `x-prefetch` links are fetched again once the refresh commits.
+- It does not show [navigation loading UI](#showing-loading-ui-during-pending-navigation). If the user navigates elsewhere (a link, `navigate()` or back/forward) while a refresh is in flight, the refresh is discarded. A refresh called while a navigation is pending waits for it.
+- If your code changes the URL while a refresh is in flight, for example with `history.replaceState` to save a filter, the page is requested again at the new URL. A change to only the hash needs no new request.
+- Calls made while a refresh is in flight are combined into one more refresh after it, so the page ends up with data requested after the last call.
+- The new page is applied once its response has been received in full. If a server function re-renders the page in the meantime, the refresh is requested again, so it cannot bring back older data.
+
+`refresh()` returns a promise that resolves once the whole new payload has been received. In these cases it rejects and leaves the page as it is, so a failed background refresh does not lose form input:
+
+- The request fails, for example because the network is down or the connection drops midway.
+- The server responds with an HTTP error status, such as 404 or 500. Unlike a navigation, this does not reload the page and does not call `handleResponse`.
+- Each of five requests in a row was outdated when its response arrived, because your code had changed the URL or a server function had re-rendered the page. This can happen when a server function polls faster than the page loads.
+- It is called before the page has hydrated, for example at module scope or directly in an effect that runs on the first render. Call it from an event handler or subscription, as above.
+
+A server component that throws while rendering does not always change the response status. Such an error reaches your error boundaries, as after a server function.
+
+If the server responds with a redirect, for example to a sign-in page when the session has expired, the browser follows it with a full page load. `refresh()` also works without `initClientNavigation()`.
+
 ## Prefetching Routes
 
 You can improve navigation performance by prefetching routes that users are likely to visit next. RedwoodSDK automatically detects `<link rel="x-prefetch">` elements in your pages and fetches those routes in the background.
