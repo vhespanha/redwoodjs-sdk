@@ -17,7 +17,7 @@ interface TransformResult {
   map?: any;
 }
 
-type ReExport = {
+export type ReExport = {
   localName: string;
   originalName: string;
   moduleSpecifier: string;
@@ -244,8 +244,8 @@ export const transformServerFunctions = (
   normalizedId: string,
   environment: "client" | "worker" | "ssr",
   serverFiles: Set<string>,
-  // Import specifiers in this file that resolve to "use server" modules
-  serverImports: Set<string> = new Set(),
+  // The `importedExports` of this file that another "use server" module provides
+  serverReExports: ReExport[] = [],
 ): TransformResult | undefined => {
   if (!serverFiles.has(normalizedId) && !hasDirective(code, "use server")) {
     return;
@@ -269,12 +269,7 @@ export const transformServerFunctions = (
     // The defining module knows the method and source of a function, so a function
     // imported from another "use server" module is re-exported from there. Other
     // modules must not reach the client, so their functions get a reference here.
-    const reExports = [
-      ...exportInfo.reExports,
-      ...exportInfo.importedExports.filter((r) =>
-        serverImports.has(r.moduleSpecifier),
-      ),
-    ];
+    const reExports = [...exportInfo.reExports, ...serverReExports];
     const reExportNames = new Set(reExports.map((r) => r.localName));
     const allExports = new Set(
       Array.from(exportInfo.localFunctions).filter(

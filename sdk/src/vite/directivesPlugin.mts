@@ -6,9 +6,11 @@ import { Plugin } from "vite";
 import { normalizeModulePath } from "../lib/normalizeModulePath.mjs";
 import { addOptimizeDepsPlugin } from "./addOptimizeDepsPlugin.mjs";
 import { SDK_ENVIRONMENT_NAMES } from "./constants.mjs";
+import { findExports } from "./findSpecifiers.mjs";
 import { hasDirective } from "./hasDirective.mjs";
 import { transformClientComponents } from "./transformClientComponents.mjs";
 import {
+  type ReExport,
   findExportInfo,
   transformServerFunctions,
 } from "./transformServerFunctions.mjs";
@@ -45,9 +47,26 @@ export const directivesPlugin = ({
   clientFiles: Set<string>;
   serverFiles: Set<string>;
 }): Plugin => {
-  let devServer: ViteDevServer;
+  let devServer: ViteDevServer | undefined;
   let isAfterFirstResponse = false;
   let isBuild = false;
+
+  // The names a "use server" module still exports after its client transform, or
+  // none when the path is not a "use server" module
+  const findClientExports = async (modulePath: string) => {
+    const normalizedId = normalizeModulePath(modulePath, projectRootDir);
+    if (!serverFiles.has(normalizedId)) return new Set<string>();
+
+    const result = transformServerFunctions(
+      await fs.readFile(modulePath, "utf-8"),
+      normalizedId,
+      "client",
+      serverFiles,
+    );
+    return new Set(
+      findExports(normalizedId, result?.code ?? "").map(({ name }) => name),
+    );
+  };
 
   return {
     name: "rwsdk:rsc-directives",
@@ -113,21 +132,26 @@ export const directivesPlugin = ({
         };
       }
 
-      const serverImports = new Set<string>();
+      const serverReExports: ReExport[] = [];
       if (
         this.environment.name !== "worker" &&
         (serverFiles.has(normalizedId) || hasDirective(code, "use server"))
       ) {
         const { importedExports } = findExportInfo(code, normalizedId);
-        for (const { moduleSpecifier } of importedExports) {
-          const resolved = await this.resolve(moduleSpecifier, id);
-          if (
-            resolved &&
-            serverFiles.has(
-              normalizeModulePath(resolved.id.split("?")[0], projectRootDir),
-            )
-          ) {
-            serverImports.add(moduleSpecifier);
+        for (const imported of importedExports) {
+          // The worker imports this module anyway. Resolving it here in dev would
+          // make Vite optimize server-only packages for the browser.
+          const resolved = devServer
+            ? await devServer.environments.worker.pluginContainer.resolveId(
+                imported.moduleSpecifier,
+                id,
+              )
+            : await this.resolve(imported.moduleSpecifier, id);
+          if (!resolved) continue;
+
+          const names = await findClientExports(resolved.id.split("?")[0]);
+          if (names.has(imported.originalName)) {
+            serverReExports.push(imported);
           }
         }
       }
@@ -137,7 +161,7 @@ export const directivesPlugin = ({
         normalizedId,
         this.environment.name as "client" | "worker" | "ssr",
         serverFiles,
-        serverImports,
+        serverReExports,
       );
 
       if (serverResult) {
