@@ -229,6 +229,10 @@ export const defineApp = <
             if (!rw.renderError) {
               rw.renderError = error;
             }
+            // context(vhespanha, 2026-12-23): If the page or one of its layouts
+            // throws, the page never reports that it finished. Settle the
+            // promise here so nothing keeps waiting for it.
+            rw.pageRouteResolved?.resolve();
           };
 
           const actionResult = normalizeActionResult(
@@ -257,10 +261,16 @@ export const defineApp = <
           });
 
           if (isRSCRequest) {
-            return createPageResponse(
+            const response = createPageResponse(
               rscPayloadStream,
               "text/x-component; charset=utf-8",
             );
+            // context(vhespanha, 2026-12-23): The stream is returned before the
+            // page has run. Wait for the page so the router can see
+            // rw.renderError and run except handlers, as it does for documents.
+            // A rejection carries a returned Response, handled in fetch below.
+            await rw.pageRouteResolved?.promise.catch(() => {});
+            return response;
           }
 
           let injectRSCPayloadStream: TransformStream<any, any> | undefined;
