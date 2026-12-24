@@ -260,7 +260,7 @@ export function LiveUpdates() {
 
 - The request fails, for example because the network is down or the connection drops midway.
 - The server responds with an HTTP error status, such as 404 or 500. Unlike a navigation, this does not reload the page and does not call `handleResponse`.
-- Your code keeps changing the URL, so that it is different after each of five requests in a row.
+- Each of five requests in a row was outdated when its response arrived, because your code had changed the URL or a server function had re-rendered the page. This can happen when a server function polls faster than the page loads.
 - It is called before the page has hydrated, for example at module scope or directly in an effect that runs on the first render. Call it from an event handler or subscription, as above.
 
 A server component that throws while rendering does not always change the response status. Such an error reaches your error boundaries, as after a server function.

@@ -260,14 +260,16 @@ export async function navigate(
  * navigates elsewhere while a refresh is in flight, the refresh is discarded;
  * a refresh called during a navigation waits for it. If the app changes the URL
  * itself, for example with `history.replaceState`, the page is requested again
- * at the new URL. Calls made while a refresh is in flight are combined into one
+ * at the new URL. It is also requested again if a server function re-renders it
+ * in the meantime. Calls made while a refresh is in flight are combined into one
  * more refresh after it, so the page ends up with data requested after the last
  * call.
  *
  * The promise resolves once the whole new payload has been received. It rejects,
  * leaving the page as it is, if the request fails, if the server responds with
- * an HTTP error status, if the app keeps changing the URL, or if called before
- * the page has hydrated. A redirect response is followed with a full page load.
+ * an HTTP error status, if the URL changes or something else renders during
+ * each of five requests, or if called before the page has hydrated. A redirect
+ * response is followed with a full page load.
  *
  * @example
  * import { refresh } from "rwsdk/client";

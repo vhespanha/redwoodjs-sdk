@@ -164,18 +164,48 @@ describe("refreshPage", () => {
     expect(setRscPayload).toHaveBeenCalledTimes(1);
   });
 
-  it("rejects instead of requesting without end when the app keeps changing the URL", async () => {
-    let changes = 0;
+  const appChangesUrl = (request: number) =>
+    appSetsUrl(`http://localhost/inbox?request=${request}`);
+
+  it.each([
+    ["the app keeps changing the URL", appChangesUrl],
+    ["other payloads keep rendering", countRscPayload],
+    [
+      "both keep happening in turn",
+      (request: number) =>
+        request % 2 ? appChangesUrl(request) : countRscPayload(),
+    ],
+  ])("rejects after five requests when %s", async (_reason, duringRequest) => {
+    let requests = 0;
     fetch.mockImplementation(async () => {
-      if (++changes > 50) {
+      if (++requests > 50) {
         throw new Error("requested without end");
       }
-      appSetsUrl(`http://localhost/inbox?change=${changes}`);
+      duringRequest(requests);
       return new Response("page");
     });
 
-    await expect(refresh()).rejects.toThrow("the page URL kept changing");
+    await expect(refresh()).rejects.toThrow("gave up after 5 requests");
+    expect(fetch).toHaveBeenCalledTimes(5);
     expect(setRscPayload).not.toHaveBeenCalled();
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it("commits the fifth request when nothing changed during it", async () => {
+    let requests = 0;
+    fetch.mockImplementation(async () => {
+      if (++requests < 5) {
+        countRscPayload();
+      }
+      return new Response(`request ${requests}`);
+    });
+
+    await refresh();
+
+    expect(setRscPayload).toHaveBeenCalledTimes(1);
+    expect(await setRscPayload.mock.calls[0]![0]).toEqual({
+      node: "request 5",
+    });
   });
 
   it.each([200, 500])(

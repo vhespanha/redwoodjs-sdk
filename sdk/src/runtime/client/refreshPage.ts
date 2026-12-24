@@ -17,9 +17,9 @@ export function countRscPayload() {
   payloadCount++;
 }
 
-// How often a refresh requests the page before it gives up, if the app changes
-// the URL during every request.
-const MAX_URLS_PER_REFRESH = 5;
+// How often a refresh requests the page before it gives up, if every response
+// is outdated by the time it arrives.
+const MAX_REQUESTS_PER_REFRESH = 5;
 
 /**
  * Requests the current page for `refresh()` and commits it.
@@ -27,7 +27,8 @@ const MAX_URLS_PER_REFRESH = 5;
  * Follows a redirect with a full page load. Rejects without touching the page
  * if the request fails or the server answers with an error status. Does
  * nothing if the user navigates elsewhere in the meantime. If the app changes
- * the URL itself, requests the page again at the new URL.
+ * the URL itself or another payload renders in the meantime, requests the page
+ * again, up to `MAX_REQUESTS_PER_REFRESH` requests in total.
  */
 export async function refreshPage({
   callServer,
@@ -37,7 +38,6 @@ export async function refreshPage({
   setRscPayload: TransportContext["setRscPayload"];
 }): Promise<void> {
   let pageUrl = new URL(window.location.href);
-  let urlCount = 1;
 
   // Only the SDK's own navigations discard a refresh. The app may change the
   // URL with the History API, for example to save a filter, and still needs
@@ -57,18 +57,12 @@ export async function refreshPage({
       return false;
     }
 
-    if (++urlCount > MAX_URLS_PER_REFRESH) {
-      throw new Error(
-        "RedwoodSDK: refresh() gave up because the page URL kept changing.",
-      );
-    }
-
     pageUrl = currentUrl;
     return true;
   };
 
   try {
-    while (true) {
+    for (let request = 1; request <= MAX_REQUESTS_PER_REFRESH; request++) {
       const payloadCountAtRequest = payloadCount;
       const url = new URL(pageUrl.href);
       url.searchParams.set("__rsc", "");
@@ -134,6 +128,10 @@ export async function refreshPage({
       setRscPayload(payload, { source: "refresh", href: pageUrl.href });
       return;
     }
+
+    throw new Error(
+      `RedwoodSDK: refresh() gave up after ${MAX_REQUESTS_PER_REFRESH} requests, because the URL changed or something else rendered during each one.`,
+    );
   } catch (error) {
     // The refresh no longer matters, whether it was aborted or failed.
     if (!signal.aborted) {

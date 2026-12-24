@@ -326,11 +326,13 @@ while a refresh is in flight are combined into one more refresh after it.
 
 If the user navigates elsewhere while a refresh is in flight, the refresh is
 discarded. If your code changes the URL itself, for example with
-`history.replaceState`, the page is requested again at the new URL.
+`history.replaceState`, the page is requested again at the new URL. It is also
+requested again if a server function re-renders the page in the meantime.
 
 The promise rejects, leaving the page as it is, if the request fails, if the
-server responds with an HTTP error status, if your code keeps changing the URL
-during the refresh, or if called before the page has hydrated. A redirect response is followed with a full page load.
+server responds with an HTTP error status, if the URL changes or a server
+function re-renders the page during each of five requests, or if called before
+the page has hydrated. A redirect response is followed with a full page load.
 
 Use it when server data changes outside of a navigation or server function,
 such as on a Server-Sent Events or WebSocket message. See
