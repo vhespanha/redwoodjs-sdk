@@ -6,8 +6,12 @@ import { Plugin } from "vite";
 import { normalizeModulePath } from "../lib/normalizeModulePath.mjs";
 import { addOptimizeDepsPlugin } from "./addOptimizeDepsPlugin.mjs";
 import { SDK_ENVIRONMENT_NAMES } from "./constants.mjs";
+import { hasDirective } from "./hasDirective.mjs";
 import { transformClientComponents } from "./transformClientComponents.mjs";
-import { transformServerFunctions } from "./transformServerFunctions.mjs";
+import {
+  findExportInfo,
+  transformServerFunctions,
+} from "./transformServerFunctions.mjs";
 
 const log = debug("rwsdk:vite:rsc-directives-plugin");
 
@@ -109,11 +113,31 @@ export const directivesPlugin = ({
         };
       }
 
+      const serverImports = new Set<string>();
+      if (
+        this.environment.name !== "worker" &&
+        (serverFiles.has(normalizedId) || hasDirective(code, "use server"))
+      ) {
+        const { importedExports } = findExportInfo(code, normalizedId);
+        for (const { moduleSpecifier } of importedExports) {
+          const resolved = await this.resolve(moduleSpecifier, id);
+          if (
+            resolved &&
+            serverFiles.has(
+              normalizeModulePath(resolved.id.split("?")[0], projectRootDir),
+            )
+          ) {
+            serverImports.add(moduleSpecifier);
+          }
+        }
+      }
+
       const serverResult = transformServerFunctions(
         code,
         normalizedId,
         this.environment.name as "client" | "worker" | "ssr",
         serverFiles,
+        serverImports,
       );
 
       if (serverResult) {

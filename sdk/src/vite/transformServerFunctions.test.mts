@@ -359,6 +359,92 @@ export { ${names} };
       );
     });
 
+    describe("default exports of a declared function", () => {
+      it.each(["client", "ssr"] as const)(
+        "keeps the method and source (%s)",
+        (environment) => {
+          const reference = (declaration: string) =>
+            transformActions(
+              `"use server";\n${declaration}\nexport default load;\n`,
+              environment,
+            );
+
+          expect(
+            reference("const load = serverQuery(async () => {});"),
+          ).toContain(
+            `export default createServerReference("/actions.ts", "default", "GET", "query");`,
+          );
+          expect(
+            reference(
+              `const load = serverQuery(async () => {}, { method: "POST" });`,
+            ),
+          ).toContain(
+            `export default createServerReference("/actions.ts", "default", "POST", "query");`,
+          );
+          expect(reference("async function load() {}")).toContain(
+            `export default createServerReference("/actions.ts", "default");`,
+          );
+        },
+      );
+
+      it("registers the function once as the default export in the worker", () => {
+        const code = transformActions(
+          `"use server";
+const load = serverQuery(async () => {});
+export default load;
+`,
+          "worker",
+        );
+        expect(code?.match(/registerServerReference\(.*\)/g)).toEqual([
+          `registerServerReference(__defaultServerFunction__, "/actions.ts", "default")`,
+        ]);
+      });
+    });
+
+    describe("re-exports", () => {
+      it.each(["client", "ssr"] as const)(
+        "keeps the original and exported names (%s)",
+        (environment) => {
+          for (const statement of [
+            `export { default } from "./queries";`,
+            `export { load as search } from "./queries";`,
+            `export { load as default } from "./queries";`,
+            `export { default as load } from "./queries";`,
+          ]) {
+            expect(
+              transformActions(`"use server";\n${statement}\n`, environment),
+            ).toBe(`${statement}\n`);
+          }
+        },
+      );
+
+      it.each([
+        [
+          `export { load as search } from "./queries";`,
+          `import { load as search } from "./queries";`,
+          `registerServerReference(search, "/actions.ts", "search")`,
+        ],
+        [
+          `export { default } from "./queries";`,
+          `import { default as __defaultServerFunction__ } from "./queries";`,
+          `registerServerReference(__defaultServerFunction__, "/actions.ts", "default")`,
+        ],
+        [
+          `export { load as default } from "./queries";`,
+          `import { load as __defaultServerFunction__ } from "./queries";`,
+          `registerServerReference(__defaultServerFunction__, "/actions.ts", "default")`,
+        ],
+      ])("registers `%s` in the worker", (statement, imported, registered) => {
+        const code = transformActions(
+          `"use server";\n${statement}\n`,
+          "worker",
+        );
+        expect(code).toContain(imported);
+        expect(code).toContain(statement);
+        expect(code).toContain(registered);
+      });
+    });
+
     for (const [key, CODE] of Object.entries(TEST_CASES)) {
       describe(key, () => {
         it(`CLIENT`, () => {

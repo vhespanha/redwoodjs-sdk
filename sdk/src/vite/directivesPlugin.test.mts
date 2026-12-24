@@ -28,6 +28,77 @@ describe("directivesPlugin", () => {
       );
       expect(result!.code).not.toContain("?v=abc123");
     });
+
+    describe("server functions that are imported, then exported", () => {
+      const transform = async (code: string, environment: string) => {
+        const plugin = directivesPlugin({
+          projectRootDir: "/Users/test/project",
+          clientFiles: new Set(),
+          serverFiles: new Set(["/src/actions.ts", "/src/queries.ts"]),
+        });
+        const result = await (plugin as any).transform.call(
+          {
+            environment: { name: environment },
+            resolve: async (specifier: string) => ({
+              id: `/Users/test/project/src/${specifier.replace("@/", "")}.ts`,
+            }),
+          },
+          `"use server";\n${code}\n`,
+          "/Users/test/project/src/actions.ts",
+        );
+        return result.code;
+      };
+
+      for (const environment of ["client", "ssr"]) {
+        it.each([
+          [
+            `import { load } from "@/queries";\nexport { load };`,
+            `export { load } from "@/queries";\n`,
+          ],
+          [
+            `import { load as a } from "@/queries";\nexport { a as search };`,
+            `export { load as search } from "@/queries";\n`,
+          ],
+          [
+            `import load from "@/queries";\nexport { load };`,
+            `export { default as load } from "@/queries";\n`,
+          ],
+          [
+            `import { load } from "@/queries";\nexport default load;`,
+            `export { load as default } from "@/queries";\n`,
+          ],
+          [
+            `import { load } from "@/queries";\nexport { load as default };`,
+            `export { load as default } from "@/queries";\n`,
+          ],
+        ])(
+          `re-exports them from their "use server" module (${environment}): %s`,
+          async (code, expected) => {
+            expect(await transform(code, environment)).toBe(expected);
+          },
+        );
+
+        it(`does not expose a module without "use server" (${environment})`, async () => {
+          const code = await transform(
+            `import { save } from "@/db";\nexport { save };`,
+            environment,
+          );
+          expect(code).toContain(
+            `createServerReference("/src/actions.ts", "save")`,
+          );
+          expect(code).not.toContain("@/db");
+        });
+      }
+
+      it("registers them in the worker", async () => {
+        expect(
+          await transform(
+            `import { load as a } from "@/queries";\nexport { a as search };`,
+            "worker",
+          ),
+        ).toContain(`registerServerReference(a, "/src/actions.ts", "search")`);
+      });
+    });
   });
 
   describe("getLoader", () => {

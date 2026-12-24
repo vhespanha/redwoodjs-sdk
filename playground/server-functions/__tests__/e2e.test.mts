@@ -31,7 +31,7 @@ testDevAndDeploy("calls a minified server alias (#1319)", async ({ page, url }) 
   });
 });
 
-testDevAndDeploy("calls functions exported through an export list", async ({ page, url }) => {
+testDevAndDeploy("calls functions exported through lists, defaults and re-exports", async ({ page, url }) => {
   await page.goto(url);
   await waitForHydration(page);
 
@@ -39,6 +39,11 @@ testDevAndDeploy("calls functions exported through an export list", async ({ pag
     ["#query-listed", "GET", '"listed query"'],
     ["#query-listed-renamed", "POST", '"renamed POST query"'],
     ["#action-listed-default", "POST", '"listed default action"'],
+    ["#query-default", "GET", '"default query"'],
+    ["#query-re-exported-renamed", "POST", '"renamed POST re-export"'],
+    ["#query-default-re-exported", "GET", '"default query"'],
+    ["#query-imported", "GET", '"imported query"'],
+    ["#action-imported", "POST", '"imported action"'],
   ]) {
     const [response] = await Promise.all([
       page.waitForResponse((res) =>
