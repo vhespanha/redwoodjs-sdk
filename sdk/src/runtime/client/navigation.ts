@@ -176,18 +176,21 @@ export async function navigate(
   href: string,
   options: NavigateOptions = { history: "push" },
 ) {
+  const toUrl = new URL(href, window.location.href);
+
   if (!IS_CLIENT_NAVIGATION) {
+    notifyNavigationStart(toUrl);
     window.location.href = href;
     return;
   }
 
-  const toUrl = new URL(href, window.location.href);
   const fromUrl = currentUrl ?? new URL(window.location.href);
 
   if (
     clientNavigationOptions.shouldIntercept &&
     !shouldInterceptNavigation(clientNavigationOptions, toUrl, fromUrl)
   ) {
+    notifyNavigationStart(toUrl);
     if (options.history === "replace") {
       window.location.replace(href);
     } else {

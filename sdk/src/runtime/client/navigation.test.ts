@@ -372,6 +372,19 @@ describe("full-reload opt-out (data-reload and shouldIntercept)", () => {
     );
   });
 
+  it("shouldIntercept returning false on navigate() still discards a refresh", async () => {
+    const onNavigationStart = vi.fn();
+    const unsubscribe = subscribeNavigationStart(onNavigationStart);
+    initClientNavigation({ shouldIntercept: () => false });
+
+    await navigate("/admin");
+    unsubscribe();
+
+    expect(onNavigationStart).toHaveBeenCalledExactlyOnceWith(
+      new URL("http://localhost/admin"),
+    );
+  });
+
   it("shouldIntercept returning true on navigate() allows normal soft navigation", async () => {
     const shouldIntercept = vi.fn(() => true);
 
