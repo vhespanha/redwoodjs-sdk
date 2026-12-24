@@ -69,24 +69,16 @@ export function configureNavigationRecovery(options: {
 /**
  * Loads `href` with a full page load, even when it is already the current URL.
  *
- * Navigating to a URL that differs from the current one only by its hash, or
- * not at all, scrolls instead of loading if the target has a hash. Client
- * navigation updates the URL before it fetches, so falling back to a full page
- * load runs into this.
+ * Client navigation updates the URL before it fetches, so a fallback to a full
+ * page load usually targets the current URL. If that URL has a hash, assigning
+ * it only scrolls, so the page is reloaded instead.
  */
 export function loadDocument(href: string) {
   if (
     href.includes("#") &&
     isSameNavigationDocumentUrl(href, window.location.href)
   ) {
-    // context(vhespanha, 23 Dec 2026): Change the URL of the current history
-    // entry first, so that replacing it is a real load. `location.reload()`
-    // would also load the page, but restores the scroll position of the old
-    // page instead of scrolling to the hash.
-    const url = new URL(window.location.href);
-    url.searchParams.append("__rwsdk_reload", "");
-    window.history.replaceState(null, "", url);
-    window.location.replace(href);
+    window.location.reload();
     return;
   }
 

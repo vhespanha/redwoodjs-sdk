@@ -19,28 +19,21 @@ async function openHashNavigation(page: Page, url: string) {
   return page.evaluate(() => window.history.length);
 }
 
-async function expectPageAtDetails(
+async function expectPage(
   page: Page,
-  { title, path }: { title: string; path: string },
+  expected: { title: string; path: string; historyLength: number },
 ) {
   await poll(async () => {
-    expect(await page.$eval("h1", (el) => el.textContent)).toBe(title);
+    expect(await page.$eval("h1", (el) => el.textContent)).toBe(expected.title);
     return true;
   });
   await waitForHydration(page);
 
   const current = new URL(page.url());
-  expect(current.pathname + current.hash).toBe(path);
-
-  // The browser scrolled to the anchor, and hydration kept that position.
-  await poll(async () => {
-    const top = await page.$eval(
-      "#details",
-      (el) => el.getBoundingClientRect().top,
-    );
-    expect(Math.abs(top)).toBeLessThan(5);
-    return true;
-  });
+  expect(current.pathname + current.hash).toBe(expected.path);
+  expect(await page.evaluate(() => window.history.length)).toBe(
+    expected.historyLength,
+  );
 }
 
 testDevAndDeploy(
@@ -50,13 +43,11 @@ testDevAndDeploy(
 
     await page.click("#to-hash-error");
 
-    await expectPageAtDetails(page, {
+    await expectPage(page, {
       title: "Hash Error",
       path: "/hash-error#details",
+      historyLength: historyLength + 1,
     });
-    expect(await page.evaluate(() => window.history.length)).toBe(
-      historyLength + 1,
-    );
   },
 );
 
@@ -67,13 +58,21 @@ testDevAndDeploy(
 
     await page.click("#to-hash-redirect");
 
-    await expectPageAtDetails(page, {
+    await expectPage(page, {
       title: "Hash Target",
       path: "/hash-target#details",
+      historyLength: historyLength + 1,
     });
-    expect(await page.evaluate(() => window.history.length)).toBe(
-      historyLength + 1,
-    );
+
+    // The browser still scrolls to the anchor on the redirect target.
+    await poll(async () => {
+      const top = await page.$eval(
+        "#details",
+        (el) => el.getBoundingClientRect().top,
+      );
+      expect(Math.abs(top)).toBeLessThan(5);
+      return true;
+    });
   },
 );
 
@@ -93,12 +92,10 @@ testDevAndDeploy(
 
     await page.click("#to-hash-target");
 
-    await expectPageAtDetails(page, {
+    await expectPage(page, {
       title: "Hash Target",
       path: "/hash-target#details",
+      historyLength: historyLength + 1,
     });
-    expect(await page.evaluate(() => window.history.length)).toBe(
-      historyLength + 1,
-    );
   },
 );

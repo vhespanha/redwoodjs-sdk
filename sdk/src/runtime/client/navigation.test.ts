@@ -557,6 +557,7 @@ describe("initClientNavigation", () => {
         pathname: "/",
         search: "",
         assign: vi.fn(),
+        reload: vi.fn(),
         replace: vi.fn(),
       },
       addEventListener: vi.fn((event: string, handler: () => void) => {
@@ -606,7 +607,7 @@ describe("initClientNavigation", () => {
 
     expect(result).toBe(false);
     expect(window.location.assign).toHaveBeenCalledWith("http://localhost/");
-    expect(window.location.replace).not.toHaveBeenCalled();
+    expect(window.location.reload).not.toHaveBeenCalled();
   });
 
   it("loads the page when shouldIntercept declines a back/forward navigation to a URL with a hash", async () => {
@@ -619,14 +620,9 @@ describe("initClientNavigation", () => {
 
     await capturedPopstateHandler!();
 
-    // Replacing a URL that differs only in its hash would scroll.
-    const [, , leftUrl] = vi.mocked(window.history.replaceState).mock.lastCall!;
-    expect(String(leftUrl).split("#")[0]).not.toBe(
-      "http://localhost/admin?tab=1",
-    );
-    expect(window.location.replace).toHaveBeenCalledWith(
-      "http://localhost/admin?tab=1#users",
-    );
+    // Assigning the same URL would only scroll to the hash.
+    expect(window.location.reload).toHaveBeenCalledOnce();
+    expect(window.location.assign).not.toHaveBeenCalled();
   });
 
   it("sets history.scrollRestoration to manual so the browser does not restore scroll before the RSC payload commits", () => {
