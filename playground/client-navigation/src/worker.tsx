@@ -2,6 +2,7 @@ import { render, route } from "rwsdk/router";
 import { defineApp } from "rwsdk/worker";
 
 import { Document } from "@/app/Document";
+import { skippedPageRoutes } from "@/app/skippedPageRoutes";
 import { About } from "@/app/pages/About";
 import { Home } from "@/app/pages/Home";
 import { List } from "@/app/pages/List";
@@ -17,6 +18,7 @@ export default defineApp([
     ctx;
   },
   render(Document, [
+    skippedPageRoutes,
     route("/", Home),
     route("/about", About),
     route("/list", List),

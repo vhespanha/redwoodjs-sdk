@@ -37,6 +37,8 @@ The framework solves this using a combination of a deferred promise and controll
 
 This mechanism provides a robust way to break out of the asynchronous rendering flow and allows any component in the tree to trigger a standard HTTP response.
 
+A layout can keep the page from running, for example by returning a login form instead of `children`. The page then never settles the promise, so `renderToRscStream` does it when the RSC stream ends. Until then the page could still run, so a response without its page waits for the whole RSC render. If a component threw on a client-side navigation, the promise is rejected with that error: the request fails, and the client loads the document instead. A server action keeps its result, and the error stays in the stream.
+
 ### Follow-up for the next major release
 
 Revisit how a page tells the Worker which HTTP response to send. Today, the page wrapper throws a returned response to stop React's render, and the router recognizes the same object when React reports it. This keeps a returned response out of `except`, the app's error handler, while allowing genuine render failures to reach it. See [issue #1307](https://github.com/redwoodjs/sdk/issues/1307).

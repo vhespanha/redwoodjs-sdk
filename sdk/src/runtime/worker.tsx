@@ -248,6 +248,13 @@ export const defineApp = <
           const { rscPayload: shouldInjectRSCPayload } = rw;
 
           let rscPayloadStream = renderToRscStream({
+            pageRouteResolved: rw.pageRouteResolved,
+            // context(vhespanha, 2026-12-24): On a client navigation, an error
+            // that kept the page from running fails the request, and the client
+            // then loads the document, where `except` handlers run. A document
+            // response has already passed the router's own error check, and an
+            // action has already run, so its result must still be sent.
+            rejectOnError: isRSCRequest && !isAction,
             input: {
               node: pageElement,
               actionResult,
