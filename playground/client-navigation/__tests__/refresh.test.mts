@@ -215,7 +215,7 @@ testDevAndDeploy(
 
     const request = await refreshAndHold(page);
     await page.evaluate(() => {
-      history.replaceState(history.state, "", "/refresh?filter=unread");
+      history.pushState(null, "", "/refresh?filter=unread");
     });
     await request.continue();
 
@@ -229,6 +229,16 @@ testDevAndDeploy(
       return true;
     });
     expect(new URL(page.url()).search).toBe("?filter=unread");
+
+    // The refreshed page must not stay under the previous URL.
+    await page.evaluate(() => history.back());
+    await poll(async () => {
+      expect(await page.$eval("#server-filter", (el) => el.textContent)).toBe(
+        "none",
+      );
+      return true;
+    });
+    expect(page.url()).toBe(new URL("/refresh", url).href);
   }),
 );
 

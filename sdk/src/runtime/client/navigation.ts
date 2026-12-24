@@ -11,6 +11,7 @@ import {
   configureNavigationRecovery,
   getNavigationSnapshot,
   isPendingNavigationCommit,
+  isSameNavigationDocumentUrl,
   notifyNavigationStart,
   recoverFromNavigationError,
   type NavigationErrorArgs,
@@ -527,6 +528,19 @@ export function initClientNavigation(opts: ClientNavigationOptions = {}) {
     // onHydrated behavior and treat the commit as the pending navigation.
     if (isMatchingNavigationCommit) {
       commitPendingNavigation(meta?.href);
+    }
+
+    // A refresh may have rendered a URL the app set with `history.pushState`.
+    // Record it, or going back would look like a hash-only change and leave the
+    // refreshed page under the previous URL. Skip it if a navigation has moved
+    // on since the refresh.
+    if (
+      meta?.source === "refresh" &&
+      meta.href &&
+      isSameNavigationDocumentUrl(meta.href, window.location.href)
+    ) {
+      currentUrl = new URL(meta.href);
+      currentPathKey = getUrlPathKey(currentUrl);
     }
 
     // After each RSC hydration/update, increment generation and evict old caches,

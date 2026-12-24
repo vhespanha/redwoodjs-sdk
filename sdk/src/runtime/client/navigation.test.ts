@@ -665,6 +665,26 @@ describe("initClientNavigation", () => {
     expect(window.scrollTo).not.toHaveBeenCalled();
   });
 
+  it("navigates when going back from a URL the app pushed and a refresh rendered", async () => {
+    (globalThis as any).__rsc_callServer = vi.fn().mockResolvedValue(undefined);
+    const { onHydrated } = initClientNavigation();
+
+    const filteredUrl = "http://localhost/?filter=unread";
+    Object.assign(window.location, {
+      href: filteredUrl,
+      search: "?filter=unread",
+    });
+    onHydrated({ source: "refresh", href: filteredUrl });
+    Object.assign(window.location, { href: "http://localhost/", search: "" });
+    await capturedPopstateHandler!();
+
+    expect((globalThis as any).__rsc_callServer).toHaveBeenCalledWith(
+      null,
+      null,
+      "navigation",
+    );
+  });
+
   it("keeps navigation pending until the matching navigation payload hydrates", async () => {
     (globalThis as any).__rsc_callServer = vi.fn().mockResolvedValue(undefined);
 
