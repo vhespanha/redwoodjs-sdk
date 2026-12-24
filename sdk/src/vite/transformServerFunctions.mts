@@ -398,7 +398,7 @@ export const transformServerFunctions = (
     const hasDefExport = hasDefaultExport(code, normalizedId);
 
     if (hasDefExport) {
-      // Find and rename default function export using ast-grep
+      // Bind the default export to __defaultServerFunction__
       const ext = path.extname(normalizedId).toLowerCase();
       const lang =
         ext === ".tsx" || ext === ".jsx" ? Lang.Tsx : SgLang.TypeScript;
@@ -406,52 +406,47 @@ export const transformServerFunctions = (
       try {
         const root = sgParse(lang, code);
 
-        // Handle named default function: export default function myFunc() {}
-        const namedMatches = root
+        // Matched by kind, as a pattern would miss return types and type parameters
+        const defaultFunction = root
           .root()
-          .findAll("export default function $NAME($$$) { $$$ }");
-        if (namedMatches.length > 0) {
-          const match = namedMatches[0];
-          const range = match.range();
-          const funcName = match.getMatch("NAME")?.text();
+          .children()
+          .filter(
+            (node) =>
+              node.kind() === "export_statement" &&
+              node.children().some((child) => child.kind() === "default"),
+          )
+          .flatMap((node) => node.children())
+          .find((node) =>
+            ["function_declaration", "function_expression"].includes(
+              String(node.kind()),
+            ),
+          );
+        const functionName = defaultFunction?.field("name")?.text();
+        const functionKeyword = defaultFunction
+          ?.children()
+          .find((child) => child.kind() === "function");
 
-          if (funcName) {
-            // Replace "export default function myFunc" with "function __defaultServerFunction__"
-            const newText = match
-              .text()
-              .replace(
-                `export default function ${funcName}`,
-                "function __defaultServerFunction__",
-              );
-            s.overwrite(range.start.index, range.end.index, newText);
-            s.append("\nexport default __defaultServerFunction__;\n");
-          }
+        if (functionName) {
+          // Keep the declaration, as the module may use the function by name
+          s.append(`\nconst __defaultServerFunction__ = ${functionName};\n`);
+        } else if (defaultFunction && functionKeyword) {
+          // Name the anonymous function, keeping modifiers such as `async`
+          s.remove(
+            defaultFunction.parent()!.range().start.index,
+            defaultFunction.range().start.index,
+          );
+          s.appendLeft(
+            functionKeyword.range().end.index,
+            " __defaultServerFunction__",
+          );
+          s.append("\nexport default __defaultServerFunction__;\n");
         } else {
-          // Handle anonymous default function: export default function() {}
-          const anonMatches = root
-            .root()
-            .findAll("export default function($$$) { $$$ }");
-          if (anonMatches.length > 0) {
-            const match = anonMatches[0];
-            const range = match.range();
-            const newText = match
-              .text()
-              .replace(
-                "export default function",
-                "function __defaultServerFunction__",
-              );
-            s.overwrite(range.start.index, range.end.index, newText);
-            s.append("\nexport default __defaultServerFunction__;\n");
-          } else {
-            const predefinedMatches = root
-              .root()
-              .findAll("export default $NAME");
-            if (predefinedMatches.length > 0) {
-              const match = predefinedMatches[0];
-              const nameCapture = match.getMatch("NAME")?.text();
-              if (nameCapture) {
-                s.append(`const __defaultServerFunction__ = ${nameCapture};\n`);
-              }
+          const predefinedMatches = root.root().findAll("export default $NAME");
+          if (predefinedMatches.length > 0) {
+            const match = predefinedMatches[0];
+            const nameCapture = match.getMatch("NAME")?.text();
+            if (nameCapture) {
+              s.append(`const __defaultServerFunction__ = ${nameCapture};\n`);
             }
           }
         }

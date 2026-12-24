@@ -153,3 +153,19 @@ testDevAndDeploy("action error response works (dev)", async ({ page, url }) => {
     return true;
   });
 });
+
+testDevAndDeploy("async default function works", async ({ page, url }) => {
+  await page.goto(url);
+  await waitForHydration(page);
+
+  await page.click("#action-async-default");
+
+  await poll(async () => {
+    const result = await page.$eval(
+      "#server-function-result",
+      (el) => el.textContent,
+    );
+    expect(result).toBe('"async default"');
+    return true;
+  });
+});
