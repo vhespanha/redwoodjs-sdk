@@ -1869,7 +1869,9 @@ describe("defineRoutes - Request Handling Behavior", () => {
       };
 
       expect((await handle({})).status).toBe(200);
-      expect((await handle({ "x-prefetch": "true" })).status).toBe(500);
+      const prefetch = await handle({ "x-prefetch": "true" });
+      expect(prefetch.status).toBe(500);
+      expect(prefetch.headers.get("cache-control")).toBe("no-store");
       expect(onExcept).toHaveBeenCalledTimes(2);
     });
 

@@ -483,7 +483,10 @@ export function defineRoutes<T extends RequestInfo = RequestInfo>(
                 // prefetches. Fail this one, so that a temporary error is not
                 // shown when the user opens the page later.
                 if (request.headers.get("x-prefetch") === "true") {
-                  return new Response(null, { status: 500 });
+                  return new Response(null, {
+                    status: 500,
+                    headers: { "Cache-Control": "no-store" },
+                  });
                 }
                 return handled;
               }
