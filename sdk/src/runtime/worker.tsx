@@ -225,14 +225,19 @@ export const defineApp = <
           // throwing mid-render corrupts React's internal RSC stream state
           // (causing "chunk.reason.enqueueModel is not a function" in subsequent
           // renders). By returning normally, streams are cleaned up properly.
+          let onlyPageErrors = false;
           const onError = (error: unknown) => {
-            if (!rw.renderError) {
+            const isPageError = error === rw.pageRouteError;
+            if (!rw.renderError && (isPageError || !onlyPageErrors)) {
               rw.renderError = error;
             }
-            // context(vhespanha, 2026-12-23): If the page or one of its layouts
-            // throws, the page never reports that it finished. Settle the
-            // promise here so nothing keeps waiting for it.
-            rw.pageRouteResolved?.resolve();
+            // context(vhespanha, 2026-12-23): A page or layout that throws never
+            // reports that the page finished, so stop waiting for it here.
+            // Errors from other components must not end the wait: the page may
+            // still render, or return a Response such as a redirect.
+            if (isPageError) {
+              rw.pageRouteResolved?.resolve();
+            }
           };
 
           const actionResult = normalizeActionResult(
@@ -265,11 +270,16 @@ export const defineApp = <
               rscPayloadStream,
               "text/x-component; charset=utf-8",
             );
-            // context(vhespanha, 2026-12-23): The stream is returned before the
-            // page has run. Wait for the page so the router can see
-            // rw.renderError and run except handlers, as it does for documents.
-            // A rejection carries a returned Response, handled in fetch below.
-            await rw.pageRouteResolved?.promise.catch(() => {});
+            // context(vhespanha, 2026-12-23): The stream exists before the page
+            // has run. Wait for the page, so that if it throws the router can
+            // run except handlers. Errors from other components during the wait
+            // stay in the stream, where client error boundaries handle them.
+            await null;
+            if (!rw.renderError) {
+              onlyPageErrors = true;
+              // A rejection carries a returned Response, handled in fetch below.
+              await rw.pageRouteResolved?.promise.catch(() => {});
+            }
             return response;
           }
 

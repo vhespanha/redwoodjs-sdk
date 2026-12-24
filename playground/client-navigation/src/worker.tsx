@@ -5,11 +5,20 @@ import { Document } from "@/app/Document";
 import { About } from "@/app/pages/About";
 import { Home } from "@/app/pages/Home";
 import { List } from "@/app/pages/List";
-import { SuspenseLayout, ThrowingLayout } from "@/app/pages/PageErrorLayouts";
+import {
+  SuspenseLayout,
+  ThrowingLayout,
+  ThrowingWidgetLayout,
+} from "@/app/pages/PageErrorLayouts";
 import { PageErrorLinks } from "@/app/pages/PageErrorLinks";
 import { SuspensePageOne } from "@/app/pages/SuspensePageOne";
 import { SuspensePageTwo } from "@/app/pages/SuspensePageTwo";
-import { SlowThrowingPage, ThrowingPage } from "@/app/pages/ThrowingPage";
+import {
+  PageWithThrowingChild,
+  SlowPage,
+  SlowThrowingPage,
+  ThrowingPage,
+} from "@/app/pages/ThrowingPage";
 
 export type AppContext = {};
 
@@ -57,8 +66,10 @@ export default defineApp([
         </main>
       )),
       route("/page", ThrowingPage),
+      route("/child", PageWithThrowingChild),
       layout(ThrowingLayout, [route("/layout", About)]),
       layout(SuspenseLayout, [route("/suspense", SlowThrowingPage)]),
+      layout(ThrowingWidgetLayout, [route("/widget", SlowPage)]),
     ]),
   ]),
 ]);

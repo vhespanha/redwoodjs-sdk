@@ -973,15 +973,38 @@ function wrapWithLayouts<T extends RequestInfo = RequestInfo>(
     "$$isClientReference",
   );
 
+  // context(vhespanha, 2026-12-23): A layout that throws keeps the page from
+  // running, so record its error the way the page wrapper does.
+  const recordLayoutError = (Layout: React.FC<LayoutProps<T>>) => {
+    const RecordedLayout: React.FC<LayoutProps<T>> = (props) => {
+      const record = (error: unknown) => {
+        requestInfo.rw.pageRouteError = error;
+      };
+      try {
+        const result = Layout(props);
+        if (result instanceof Promise) {
+          result.catch(record);
+        }
+        return result;
+      } catch (error) {
+        record(error);
+        throw error;
+      }
+    };
+    Object.defineProperty(RecordedLayout, "name", { value: Layout.name });
+    return RecordedLayout;
+  };
+
   // Create nested layout structure - layouts[0] should be outermost, so use reduceRight
   return layouts.reduceRight((WrappedComponent, Layout) => {
-    const Wrapped: React.FC = (props) => {
-      const isClientComponent = Object.prototype.hasOwnProperty.call(
-        Layout,
-        "$$isClientReference",
-      );
+    const isClientComponent = isClientReference(Layout);
+    const LayoutToRender =
+      isClientComponent || typeof Layout !== "function"
+        ? Layout
+        : recordLayoutError(Layout);
 
-      return React.createElement(Layout, {
+    const Wrapped: React.FC = (props) => {
+      return React.createElement(LayoutToRender, {
         children: React.createElement(
           WrappedComponent,
           isRouteClientComponent ? {} : props,
@@ -1012,7 +1035,13 @@ export const wrapHandlerToThrowResponses = <
   }
 
   const ComponentWrappedToThrowResponses = async (requestInfo: T) => {
-    const result = await handler(requestInfo);
+    let result;
+    try {
+      result = await handler(requestInfo);
+    } catch (error) {
+      requestInfo.rw.pageRouteError = error;
+      throw error;
+    }
 
     if (result instanceof Response) {
       requestInfo.rw.pageRouteResponse = result;

@@ -86,3 +86,38 @@ testDevAndDeploy(
     expect(await response.text()).toContain("suspense-layout");
   },
 );
+
+for (const [linkId, pageSelector] of [
+  ["widget-throws", "#slow-page"],
+  ["child-throws", "#page-with-child"],
+]) {
+  testDevAndDeploy(
+    `client navigation leaves another component's error to its error boundary (${linkId})`,
+    async ({ page, url }) => {
+      await page.goto(new URL("/page-error-links", url).href);
+      await waitForHydration(page);
+
+      await page.click(`#${linkId}`);
+
+      await page.waitForSelector(pageSelector, { timeout: 10_000 });
+      await page.waitForSelector("#widget-error", { timeout: 10_000 });
+      expect(await page.$("#except-page")).toBeNull();
+    },
+  );
+}
+
+testDevAndDeploy(
+  "a page's redirect wins over an earlier error in another component",
+  async ({ url }) => {
+    for (const query of ["?redirect", "?redirect&__rsc"]) {
+      const response = await fetch(
+        new URL(`/page-errors/widget${query}`, url),
+        { redirect: "manual" },
+      );
+      expect(response.status).toBe(302);
+      expect(response.headers.get("location")).toBe(
+        new URL("/about", url).href,
+      );
+    }
+  },
+);

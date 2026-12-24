@@ -15,6 +15,7 @@ export type RwContext = {
   inlineScripts: Set<string>;
   pageRouteResolved: PromiseWithResolvers<void> | undefined;
   pageRouteResponse?: Response;
+  pageRouteError?: unknown;
   actionResult?: unknown;
   formState?: ReactFormState | null;
   renderError?: unknown;
