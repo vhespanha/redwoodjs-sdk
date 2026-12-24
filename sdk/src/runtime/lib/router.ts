@@ -479,6 +479,12 @@ export function defineRoutes<T extends RequestInfo = RequestInfo>(
               );
               const handled = await handleMiddlewareResult(result);
               if (handled) {
+                // context(vhespanha, 2026-12-23): The client caches successful
+                // prefetches. Fail this one, so that a temporary error is not
+                // shown when the user opens the page later.
+                if (request.headers.get("x-prefetch") === "true") {
+                  return new Response(null, { status: 500 });
+                }
                 return handled;
               }
               // If the handler didn't return a Response or JSX, continue to next handler (further back)

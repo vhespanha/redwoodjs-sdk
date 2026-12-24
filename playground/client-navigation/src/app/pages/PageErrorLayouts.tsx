@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import type { LayoutProps } from "rwsdk/router";
 
 import { ErrorBoundary } from "./ErrorBoundary";
 
@@ -16,21 +17,25 @@ export function SuspenseLayout({ children }: { children?: React.ReactNode }) {
   );
 }
 
-async function ThrowingWidget(): Promise<React.ReactNode> {
+async function ThrowingWidget({
+  withoutError,
+}: {
+  withoutError?: boolean;
+}): Promise<React.ReactNode> {
   await new Promise((resolve) => setTimeout(resolve, 50));
+  if (withoutError) {
+    throw undefined;
+  }
   throw new Error("This widget always throws");
 }
 
-export function ThrowingWidgetLayout({
-  children,
-}: {
-  children?: React.ReactNode;
-}) {
+export function ThrowingWidgetLayout({ children, requestInfo }: LayoutProps) {
+  const withoutError = requestInfo?.request.url.includes("throw-undefined");
   return (
     <main>
       <ErrorBoundary>
         <Suspense fallback={<p>Loading widget</p>}>
-          <ThrowingWidget />
+          <ThrowingWidget withoutError={withoutError} />
         </Suspense>
       </ErrorBoundary>
       <Suspense fallback={<p>Loading page</p>}>{children}</Suspense>

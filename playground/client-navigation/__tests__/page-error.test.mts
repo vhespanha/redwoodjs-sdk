@@ -109,7 +109,12 @@ for (const [linkId, pageSelector] of [
 testDevAndDeploy(
   "a page's redirect wins over an earlier error in another component",
   async ({ url }) => {
-    for (const query of ["?redirect", "?redirect&__rsc"]) {
+    for (const query of [
+      "?redirect",
+      "?redirect&__rsc",
+      "?redirect&throw-undefined",
+      "?redirect&throw-undefined&__rsc",
+    ]) {
       const response = await fetch(
         new URL(`/page-errors/widget${query}`, url),
         { redirect: "manual" },

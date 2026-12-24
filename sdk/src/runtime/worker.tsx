@@ -227,7 +227,8 @@ export const defineApp = <
           // renders). By returning normally, streams are cleaned up properly.
           let onlyPageErrors = false;
           const onError = (error: unknown) => {
-            const isPageError = error === rw.pageRouteError;
+            const isPageError =
+              "pageRouteError" in rw && error === rw.pageRouteError;
             if (!rw.renderError && (isPageError || !onlyPageErrors)) {
               rw.renderError = error;
             }
