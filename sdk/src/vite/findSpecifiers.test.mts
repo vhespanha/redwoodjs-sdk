@@ -121,6 +121,40 @@ describe("findSpecifiers", () => {
       ]);
     });
 
+    it.each([
+      "export class X {}",
+      "export class X extends Y {}",
+      "export class X<T> extends Y<T> implements Z { render() { return null; } }",
+      "export abstract class X {}",
+      "@decorate export class X {}",
+      "export class X{}",
+    ])("should find named class export: %s", (code) => {
+      expect(findExports("test.tsx", code)).toEqual([
+        { name: "X", isDefault: false },
+      ]);
+    });
+
+    it.each([
+      "export default class {}",
+      "export default class extends Y {}",
+      "export default class X {}",
+      "export default class X extends Y {}",
+      "@decorate export default class X {}",
+    ])("should find default class export: %s", (code) => {
+      expect(findExports("test.tsx", code)).toEqual([
+        { name: "default", isDefault: true },
+      ]);
+    });
+
+    it("should not report classes that are not runtime module exports", () => {
+      const code = `
+        class Local {}
+        export declare class Ambient {}
+        export namespace Scope { export class Nested {} }
+      `;
+      expect(findExports("test.ts", code)).toEqual([]);
+    });
+
     it("should find export declarations", () => {
       const code = `
         const a = 1;

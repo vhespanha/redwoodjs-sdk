@@ -1,4 +1,7 @@
 import { AppButton, appClientUtil } from "../lib/client-utils.js";
+import DefaultClassCounter, {
+  ClassCounter,
+} from "../components/ClassCounters.js";
 import { PackageButton, packageClientUtil } from "ui-lib/client";
 import { PackageServerComponent } from "ui-lib/server";
 
@@ -25,6 +28,12 @@ export const Home = () => {
 
       <h2>Rendered Package Server Component (Scenario 3)</h2>
       <PackageServerComponent />
+
+      <hr />
+
+      <h2>Class Components (Scenario 4)</h2>
+      <ClassCounter />
+      <DefaultClassCounter />
     </div>
   );
 };

@@ -202,6 +202,25 @@ export const getProject = serverQuery([
       );
     });
 
+    it("references an inline class export like one in an export list", () => {
+      const transform = (code: string, environment: "client" | "worker") =>
+        transformServerFunctions(
+          `"use server";\n${code}\n`,
+          "/test.ts",
+          environment,
+          new Set(),
+        )?.code;
+
+      for (const code of ["export class X {}", "class X {}\nexport { X };"]) {
+        expect(transform(code, "client")).toContain(
+          'export let X = createServerReference("/test.ts", "X");',
+        );
+        expect(transform(code, "worker")).toContain(
+          'registerServerReference(X, "/test.ts", "X")',
+        );
+      }
+    });
+
     it("preserves client re-exports so serverQuery metadata comes from the defining module", () => {
       const barrelResult = transformServerFunctions(
         `
