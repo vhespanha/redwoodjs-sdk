@@ -31,6 +31,31 @@ testDevAndDeploy("calls a minified server alias (#1319)", async ({ page, url }) 
   });
 });
 
+testDevAndDeploy("calls functions exported through an export list", async ({ page, url }) => {
+  await page.goto(url);
+  await waitForHydration(page);
+
+  for (const [button, method, expected] of [
+    ["#query-listed", "GET", '"listed query"'],
+    ["#query-listed-renamed", "POST", '"renamed POST query"'],
+    ["#action-listed-default", "POST", '"listed default action"'],
+  ]) {
+    const [response] = await Promise.all([
+      page.waitForResponse((res) =>
+        new URL(res.url()).searchParams.has("__rsc_action_id"),
+      ),
+      page.click(button),
+    ]);
+    expect(response.request().method()).toBe(method);
+
+    await poll(async () => {
+      const result = await page.$eval("#server-function-result", (el) => el.textContent);
+      expect(result).toBe(expected);
+      return true;
+    });
+  }
+});
+
 testDevAndDeploy("server functions demo is visible", async ({ page, url }) => {
   await page.goto(url);
   await waitForHydration(page);

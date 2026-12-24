@@ -1,4 +1,9 @@
-import { Lang, Lang as SgLang, parse as sgParse } from "@ast-grep/napi";
+import {
+  Lang,
+  Lang as SgLang,
+  parse as sgParse,
+  type SgRoot,
+} from "@ast-grep/napi";
 import debug from "debug";
 import MagicString from "magic-string";
 import path from "path";
@@ -143,6 +148,35 @@ function hasDefaultExport(code: string, normalizedId: string): boolean {
   return false;
 }
 
+// Finds the extra `createServerReference` arguments (method and source) for a
+// serverQuery or serverAction, declared as a top-level `const <binding>` or, when
+// there is no binding, inline as `export default`
+function findServerFunctionArgs(root: SgRoot, binding?: string): string {
+  const find = (call: string) =>
+    binding
+      ? root
+          .root()
+          .findAll(`const $NAME = ${call}`)
+          .find(
+            (match) =>
+              match.getMatch("NAME")?.text() === binding &&
+              ["program", "export_statement"].includes(
+                String(match.parent()?.kind()),
+              ),
+          )
+      : root.root().find(`export default ${call}`);
+
+  if (find("serverQuery($$$)")) {
+    const match =
+      find(`serverQuery($$$, { method: "$METHOD" })`) ??
+      find(`serverQuery($$$, { method: '$METHOD' })`);
+    const method = match?.getMatch("METHOD")?.text() ?? "GET";
+    return `, ${JSON.stringify(method)}, "query"`;
+  }
+
+  return find("serverAction($$$)") ? `, "POST"` : "";
+}
+
 export const transformServerFunctions = (
   code: string,
   normalizedId: string,
@@ -183,7 +217,9 @@ export const transformServerFunctions = (
 
     // Generate completely new code for SSR
     const s = new MagicString("");
-    const hasDefExport = hasDefaultExport(code, normalizedId);
+    const hasDefExport =
+      hasDefaultExport(code, normalizedId) ||
+      exportInfo.localBindings.has("default");
     if (allExports.size > 0 || hasDefExport) {
       if (environment === "ssr") {
         s.append('import { createServerReference } from "rwsdk/__ssr";\n\n');
@@ -221,46 +257,18 @@ export const transformServerFunctions = (
 
     for (const name of allExports) {
       if (name !== "default" && name !== defaultFunctionName) {
-        let method: string | undefined;
-        let source: "action" | "query" = "action";
-
-        // Try to find if this export is a serverQuery or serverAction call to extract the method
-        const patterns = [
-          `export const ${name} = serverQuery($$$, { method: "$METHOD" })`,
-          `export const ${name} = serverQuery($$$)`,
-          `export const ${name} = serverAction($$$)`,
-        ];
-
-        for (const pattern of patterns) {
-          const matches = root.root().findAll(pattern);
-          if (matches.length > 0) {
-            if (pattern.includes("serverQuery")) {
-              const methodMatch = matches[0].getMatch("METHOD");
-              method = methodMatch ? methodMatch.text() : "GET";
-              source = "query";
-            } else if (pattern.includes("serverAction")) {
-              method = "POST";
-              source = "action";
-            }
-            break;
-          }
-        }
-
-        let extraArgs = "";
-        if (source === "query") {
-          extraArgs = `, ${JSON.stringify(method ?? "GET")}, "query"`;
-        } else if (method !== undefined) {
-          extraArgs = `, ${JSON.stringify(method)}`;
-        }
+        const extraArgs = findServerFunctionArgs(
+          root,
+          exportInfo.localBindings.get(name) ?? name,
+        );
 
         s.append(
           `export let ${name} = createServerReference(${JSON.stringify(normalizedId)}, ${JSON.stringify(name)}${extraArgs});\n`,
         );
         log(
-          `Added ${environment} server reference for function: %s (method: %s, source: %s) in normalizedId=%s`,
+          `Added ${environment} server reference for function: %s (args: %s) in normalizedId=%s`,
           name,
-          method || "default",
-          source,
+          extraArgs || "default",
           normalizedId,
         );
       }
@@ -268,43 +276,17 @@ export const transformServerFunctions = (
 
     // Check for default export in the actual module (not re-exports)
     if (hasDefExport) {
-      let method: string | undefined;
-      let source: "action" | "query" = "action";
-      const patterns = [
-        `export default serverQuery($$$, { method: "$METHOD" })`,
-        `export default serverQuery($$$)`,
-        `export default serverAction($$$)`,
-      ];
-
-      for (const pattern of patterns) {
-        const matches = root.root().findAll(pattern);
-        if (matches.length > 0) {
-          if (pattern.includes("serverQuery")) {
-            const methodMatch = matches[0].getMatch("METHOD");
-            method = methodMatch ? methodMatch.text() : "GET";
-            source = "query";
-          } else if (pattern.includes("serverAction")) {
-            method = "POST";
-            source = "action";
-          }
-          break;
-        }
-      }
-
-      let extraArgs = "";
-      if (source === "query") {
-        extraArgs = `, ${JSON.stringify(method ?? "GET")}, "query"`;
-      } else if (method !== undefined) {
-        extraArgs = `, ${JSON.stringify(method)}`;
-      }
+      const extraArgs = findServerFunctionArgs(
+        root,
+        exportInfo.localBindings.get("default"),
+      );
 
       s.append(
         `\nexport default createServerReference(${JSON.stringify(normalizedId)}, "default"${extraArgs});\n`,
       );
       log(
-        `Added ${environment} server reference for default export (method: %s, source: %s) in normalizedId=%s`,
-        method || "default",
-        source,
+        `Added ${environment} server reference for default export (args: %s) in normalizedId=%s`,
+        extraArgs || "default",
         normalizedId,
       );
     }
@@ -481,7 +463,7 @@ export const transformServerFunctions = (
     for (const name of exportInfo.localFunctions) {
       if (
         name === "__defaultServerFunction__" ||
-        name === "default" ||
+        (name === "default" && !exportInfo.localBindings.has("default")) ||
         name === defaultFunctionName
       )
         continue;

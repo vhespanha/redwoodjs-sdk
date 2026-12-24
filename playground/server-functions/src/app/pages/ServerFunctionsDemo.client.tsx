@@ -12,6 +12,7 @@ import defaultAction, {
   updateNameWithRedirect,
   updateNameWithErrorResponse,
 } from "../actions";
+import listedDefaultAction, { getListed, postRenamed } from "../exportList";
 
 export function ServerFunctionsDemo({ save }: { save: () => Promise<string> }) {
   const [result, setResult] = useState<string>("");
@@ -63,6 +64,12 @@ export function ServerFunctionsDemo({ save }: { save: () => Promise<string> }) {
             <button id="query-greeting-post" onClick={() => run(() => getGreetingWithPost("World"))}>
               getGreeting (POST)
             </button>
+            <button id="query-listed" onClick={() => run(() => getListed())}>
+              getListed (export list, GET)
+            </button>
+            <button id="query-listed-renamed" onClick={() => run(() => postRenamed())}>
+              postRenamed (export list, POST)
+            </button>
           </div>
         </section>
 
@@ -86,6 +93,9 @@ export function ServerFunctionsDemo({ save }: { save: () => Promise<string> }) {
             </button>
             <button id="action-default" onClick={() => run(() => defaultAction())}>
               Default Action
+            </button>
+            <button id="action-listed-default" onClick={() => run(() => listedDefaultAction())}>
+              Default Action (export list)
             </button>
           </div>
         </section>

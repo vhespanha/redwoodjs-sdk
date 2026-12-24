@@ -233,6 +233,132 @@ export { getProject } from "./queries";
       );
     });
 
+    const transformActions = (
+      code: string,
+      environment: "client" | "ssr" | "worker",
+    ) =>
+      transformServerFunctions(code, "/actions.ts", environment, new Set())
+        ?.code;
+
+    describe("export lists", () => {
+      it.each(["client", "ssr"] as const)(
+        "creates a default reference for `export { save as default }` (%s)",
+        (environment) => {
+          expect(
+            transformActions(
+              `"use server";
+async function save() {}
+export { save as default };
+`,
+              environment,
+            ),
+          ).toContain(
+            `export default createServerReference("/actions.ts", "default");`,
+          );
+        },
+      );
+
+      it("registers `export { save as default }` in the worker", () => {
+        expect(
+          transformActions(
+            `"use server";
+async function save() {}
+export { save as default };
+`,
+            "worker",
+          ),
+        ).toContain(`registerServerReference(save, "/actions.ts", "default")`);
+      });
+
+      it.each(["client", "ssr"] as const)(
+        "keeps the method and source of wrapped functions (%s)",
+        (environment) => {
+          const code = transformActions(
+            `"use server";
+const getProject = serverQuery(async () => {});
+const search = serverQuery(async () => {}, { method: "POST" });
+const upvote = serverAction(async () => {});
+const getDefault = serverQuery(async () => {});
+export { getProject, search as searchProjects, upvote, getDefault as default };
+`,
+            environment,
+          );
+
+          expect(code).toContain(
+            `export let getProject = createServerReference("/actions.ts", "getProject", "GET", "query");`,
+          );
+          expect(code).toContain(
+            `export let searchProjects = createServerReference("/actions.ts", "searchProjects", "POST", "query");`,
+          );
+          expect(code).toContain(
+            `export let upvote = createServerReference("/actions.ts", "upvote", "POST");`,
+          );
+          expect(code).toContain(
+            `export default createServerReference("/actions.ts", "default", "GET", "query");`,
+          );
+        },
+      );
+
+      it("reads a single-quoted method", () => {
+        const code = transformActions(
+          `"use server";
+const search = serverQuery(async () => {}, { method: 'POST' });
+export { search, search as default };
+`,
+          "client",
+        );
+        expect(code).toContain(`"search", "POST", "query")`);
+        expect(code).toContain(`"default", "POST", "query")`);
+      });
+
+      it("ignores a nested variable with the same name", () => {
+        expect(
+          transformActions(
+            `"use server";
+async function load() {}
+function helper() {
+  const load = serverQuery(async () => {});
+}
+export { load };
+`,
+            "client",
+          ),
+        ).toContain(`createServerReference("/actions.ts", "load");`);
+      });
+
+      it("does not treat a `$A` name as a wildcard", () => {
+        expect(
+          transformActions(
+            `"use server";
+const other = serverQuery(async () => {});
+const $A = serverAction(async () => {});
+export { other, $A as save };
+`,
+            "client",
+          ),
+        ).toContain(`createServerReference("/actions.ts", "save", "POST");`);
+      });
+
+      it.each(["client", "ssr", "worker"] as const)(
+        "ignores a trailing comma (%s)",
+        (environment) => {
+          const list = (names: string) => `"use server";
+async function save() {}
+async function remove() {}
+export { ${names} };
+`;
+          const references = (code?: string) =>
+            code?.match(/(create|register)ServerReference\(.*\)/g);
+
+          expect(
+            references(transformActions(list("save, remove,"), environment)),
+          ).toEqual(
+            references(transformActions(list("save, remove"), environment)),
+          );
+        },
+      );
+    });
+
     for (const [key, CODE] of Object.entries(TEST_CASES)) {
       describe(key, () => {
         it(`CLIENT`, () => {
