@@ -94,3 +94,21 @@ testDevAndDeploy(
     expect(await response.text()).toContain("Slow page");
   },
 );
+
+testDevAndDeploy(
+  "an action keeps its result when a component around the page throws in the re-render",
+  async ({ page, url }) => {
+    await page.goto(new URL("/skipped-page/action", url).href);
+    await waitForHydration(page);
+
+    const answered = page.waitForResponse(
+      (response) => response.url().includes("__rsc_action_id"),
+      { timeout: PROMPTLY },
+    );
+    await page.click("#save");
+
+    const response = await answered;
+    expect(response.status()).toBe(200);
+    expect(await response.text()).toContain("saved-by-the-action");
+  },
+);

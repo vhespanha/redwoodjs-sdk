@@ -42,7 +42,8 @@ export const renderToRscStream = ({
   const stream = baseRenderToRscStream(wrappedInput, createClientManifest(), {
     onError: (error: unknown) => {
       firstError ??= { error };
-      onError?.(error);
+      // React uses a returned string as the error's digest.
+      return onError?.(error);
     },
   });
 

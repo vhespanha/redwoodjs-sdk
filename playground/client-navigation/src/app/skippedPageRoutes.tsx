@@ -2,6 +2,8 @@ import { except, layout, prefix, route } from "rwsdk/router";
 import type { LayoutProps } from "rwsdk/router";
 import type { RequestInfo } from "rwsdk/worker";
 
+import { SaveButton } from "./SaveButton";
+
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // While background work is pending, the runtime cannot tell that a request is
@@ -43,12 +45,40 @@ function GateLayout({ children }: LayoutProps) {
   );
 }
 
+async function GateAfterAction({
+  isAction,
+  children,
+}: {
+  isAction: boolean;
+  children?: React.ReactNode;
+}) {
+  await wait(50);
+  if (isAction) {
+    throw new Error("This gate throws after an action");
+  }
+  return <>{children}</>;
+}
+
+function ActionGateLayout({ children, requestInfo }: LayoutProps) {
+  return (
+    <main>
+      <GateAfterAction isAction={requestInfo?.isAction ?? false}>
+        {children}
+      </GateAfterAction>
+    </main>
+  );
+}
+
 function PlainLayout({ children }: LayoutProps) {
   return <main>{children}</main>;
 }
 
 function Page() {
   return <p id="skipped-page">The page</p>;
+}
+
+function ActionPage() {
+  return <SaveButton />;
 }
 
 async function SlowPage({ request, response }: RequestInfo) {
@@ -71,5 +101,6 @@ export const skippedPageRoutes = prefix("/skipped-page", [
   route("/links", Links),
   layout(LoginLayout, [route("/login", [keepRequestAlive, Page])]),
   layout(GateLayout, [route("/gate", [keepRequestAlive, Page])]),
+  layout(ActionGateLayout, [route("/action", ActionPage)]),
   layout(PlainLayout, [route("/slow", SlowPage)]),
 ]);
