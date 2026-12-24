@@ -35,6 +35,10 @@ The framework solves this using a combination of a deferred promise and controll
 3.  **Throwing and Signaling:** The wrapper then `throws` the `Response` object. This action immediately aborts React's rendering process.
 4.  **Top-Level Catch:** The thrown `Response` propagates up and is caught by a top-level error handler in the main fetch dispatcher, which then returns the `Response` directly to the client.
 
+If the page or one of its layouts throws an error instead, the page never reports that it finished. The page and layout wrappers record that error on `rw.pageRouteError`. When React reports the same error, the Worker settles `pageRouteResolved`, so the request does not wait forever. Errors from other components do not settle it, because the page may still render or return a `Response`.
+
+A client-side navigation returns only the RSC stream, which is available before the page has run. `renderPage` therefore waits for `pageRouteResolved` before it returns that stream. This lets the router see that the page or a layout failed and run `except`, as it does for a full page load. An error from another component during that wait stays in the stream and reaches the client's error boundaries.
+
 This mechanism provides a robust way to break out of the asynchronous rendering flow and allows any component in the tree to trigger a standard HTTP response.
 
 ### Follow-up for the next major release

@@ -1843,6 +1843,38 @@ describe("defineRoutes - Request Handling Behavior", () => {
       );
     });
 
+    it("answers a prefetch with an error status when except handles an error", async () => {
+      const onExcept = vi.fn(() => jsx("h1", { children: "Error" }));
+      const router = defineRoutes([
+        except(onExcept),
+        route("/test/", () => {
+          throw new Error("temporary failure");
+        }),
+      ]);
+
+      const handle = async (headers: HeadersInit) => {
+        const request = new Request("http://localhost:3000/test/?__rsc", {
+          headers,
+        });
+        const deps = createMockDependencies();
+        deps.mockRequestInfo.request = request;
+        return router.handle({
+          request,
+          renderPage: deps.mockRenderPage,
+          getRequestInfo: deps.getRequestInfo,
+          onError: deps.onError,
+          runWithRequestInfoOverrides: deps.mockRunWithRequestInfoOverrides,
+          rscActionHandler: deps.mockRscActionHandler,
+        });
+      };
+
+      expect((await handle({})).status).toBe(200);
+      const prefetch = await handle({ "x-prefetch": "true" });
+      expect(prefetch.status).toBe(500);
+      expect(prefetch.headers.get("cache-control")).toBe("no-store");
+      expect(onExcept).toHaveBeenCalledTimes(2);
+    });
+
     it("should catch errors from global middleware", async () => {
       const errorMessage = "Middleware error";
       const middleware = () => {
