@@ -106,6 +106,7 @@ registerServerReference(sum, "/test.tsx", "sum")
 exports[`useServerPlugin > TRANSFORMS > DEFAULT_AND_NAMED_EXPORTS_CODE > CLIENT 1`] = `
 "import { createServerReference } from "rwsdk/client";
 
+export let sum = createServerReference("/test.tsx", "sum");
 
 export default createServerReference("/test.tsx", "default");
 "
@@ -114,6 +115,7 @@ export default createServerReference("/test.tsx", "default");
 exports[`useServerPlugin > TRANSFORMS > DEFAULT_AND_NAMED_EXPORTS_CODE > SSR 1`] = `
 "import { createServerReference } from "rwsdk/__ssr";
 
+export let sum = createServerReference("/test.tsx", "sum");
 
 export default createServerReference("/test.tsx", "default");
 "
@@ -126,12 +128,13 @@ export function sum() {
   return 1 + 1;
 }
 
-function __defaultServerFunction__() {
+export default function sumMore() {
   return 1 + 2;
 }
 
-export default __defaultServerFunction__;
+const __defaultServerFunction__ = sumMore;
 registerServerReference(__defaultServerFunction__, "/test.tsx", "default")
+registerServerReference(sum, "/test.tsx", "sum")
 "
 `;
 
@@ -154,11 +157,11 @@ export default createServerReference("/test.tsx", "default");
 exports[`useServerPlugin > TRANSFORMS > DEFAULT_EXPORT_CODE > WORKER 1`] = `
 "import { registerServerReference } from "rwsdk/worker";
 
-function __defaultServerFunction__() {
+export default function sum() {
   return 1 + 1;
 }
 
-export default __defaultServerFunction__;
+const __defaultServerFunction__ = sum;
 registerServerReference(__defaultServerFunction__, "/test.tsx", "default")
 "
 `;
@@ -182,11 +185,11 @@ export default createServerReference("/test.tsx", "default");
 exports[`useServerPlugin > TRANSFORMS > EXPORT_DEFAULT_FUNCTION_CODE > WORKER 1`] = `
 "import { registerServerReference } from "rwsdk/worker";
 
-function __defaultServerFunction__() {
+export default function sum() {
   return 1 + 1;
 }
 
-export default __defaultServerFunction__;
+const __defaultServerFunction__ = sum;
 registerServerReference(__defaultServerFunction__, "/test.tsx", "default")
 "
 `;

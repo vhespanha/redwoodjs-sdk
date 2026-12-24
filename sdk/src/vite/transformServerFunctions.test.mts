@@ -1,3 +1,4 @@
+import { stripTypeScriptTypes } from "node:module";
 import { describe, expect, it } from "vitest";
 import { transformServerFunctions } from "./transformServerFunctions.mjs";
 
@@ -48,7 +49,7 @@ export function sum() {
   return 1 + 1;
 }
 
-export default function sum() {
+export default function sumMore() {
   return 1 + 2;
 }
 `;
@@ -266,5 +267,105 @@ export { getProject } from "./queries";
         });
       });
     }
+  });
+
+  describe("default functions", () => {
+    // Evaluates the worker output, so invalid modules and lost bindings fail
+    const loadWorkerModule = async (code: string) => {
+      const result = transformServerFunctions(
+        code,
+        "/actions.ts",
+        "worker",
+        new Set(),
+      );
+      const js = stripTypeScriptTypes(result!.code).replace(
+        'import { registerServerReference } from "rwsdk/worker";',
+        () =>
+          "const registerServerReference = (fn, id, name) => Object.assign(fn, { $$id: `${id}#${name}` });",
+      );
+      return import(
+        /* @vite-ignore */ `data:text/javascript,${encodeURIComponent(js)}`
+      );
+    };
+
+    const cases = [
+      ["named", "function load() { return 1; }", [], 1],
+      ["anonymous", "function () { return 1; }", [], 1],
+      ["typed parameter", "function load(n: number) { return n; }", [2], 2],
+      ["generic", "function load<T>(value: T) { return value; }", [3], 3],
+      ["anonymous generic", "function <T>(value: T) { return value; }", [3], 3],
+      [
+        "self-calling",
+        "function load(n = 2) { return n === 0 ? 0 : load(n - 1); }",
+        [],
+        0,
+      ],
+    ] as const;
+    const returnTypeCases = [
+      ["return type, sync", "function load(): number { return 1; }"],
+      [
+        "return type, async",
+        "async function load(): Promise<number> { return 1; }",
+      ],
+      [
+        "anonymous return type, async",
+        "async function (): Promise<number> { return 1; }",
+      ],
+    ] as const;
+
+    const allCases: Array<[string, string, readonly unknown[], number]> = [
+      ...cases.flatMap(([label, fn, args, expected]) =>
+        ["", "async "].map(
+          (prefix): [string, string, readonly unknown[], number] => [
+            `${label}, ${prefix ? "async" : "sync"}`,
+            prefix + fn,
+            args,
+            expected,
+          ],
+        ),
+      ),
+      ...returnTypeCases.map(
+        ([label, fn]): [string, string, readonly unknown[], number] => [
+          label,
+          fn,
+          [],
+          1,
+        ],
+      ),
+    ];
+
+    it.each(allCases)(
+      "registers the default export in the worker (%s)",
+      async (_label, fn, args, expected) => {
+        const module = await loadWorkerModule(
+          `"use server";\nexport default ${fn}\n`,
+        );
+        expect(Object.keys(module)).toEqual(["default"]);
+        expect(module.default.$$id).toBe("/actions.ts#default");
+        expect(await module.default(...args)).toBe(expected);
+      },
+    );
+
+    it("keeps the name in scope for the rest of the worker module", async () => {
+      const module = await loadWorkerModule(`"use server";
+export default async function load() { return 1; }
+export async function loadTwice() { return (await load()) * 2; }
+`);
+      expect(await module.loadTwice()).toBe(2);
+    });
+
+    describe.each(["client", "ssr"] as const)("%s", (environment) => {
+      it.each(allCases)("only references the default export (%s)", (_l, fn) => {
+        const code = transformServerFunctions(
+          `"use server";\nexport default ${fn}\n`,
+          "/actions.ts",
+          environment,
+          new Set(),
+        )?.code;
+        expect(code?.match(/^export .*$/gm)).toEqual([
+          'export default createServerReference("/actions.ts", "default");',
+        ]);
+      });
+    });
   });
 });

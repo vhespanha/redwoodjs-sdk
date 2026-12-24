@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import countDown from "../asyncDefault";
 import defaultAction, {
   getGreeting,
   getGreetingWithInterruptors,
@@ -74,6 +75,9 @@ export function ServerFunctionsDemo({ save }: { save: () => Promise<string> }) {
             </button>
             <button id="action-update-name" onClick={() => run(() => updateName("Agent"))}>
               updateName
+            </button>
+            <button id="action-async-default" onClick={() => run(() => countDown(2))}>
+              Default Async Function
             </button>
             <button id="action-update-name-interruptors" onClick={() => run(() => updateNameWithInterruptors("Agent"))}>
               updateName (Interruptors)
