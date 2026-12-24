@@ -196,7 +196,10 @@ export function findExports(
             );
             if (exportListMatch) {
               const exportList = exportListMatch[1];
-              const exports = exportList.split(",").map((e) => e.trim());
+              const exports = exportList
+                .split(",")
+                .map((e) => e.trim())
+                .filter(Boolean);
               for (const exp of exports) {
                 const [originalName, alias] = exp.includes(" as ")
                   ? exp.split(" as ").map((s) => s.trim())
@@ -241,7 +244,10 @@ export function findExports(
             );
             if (exportListMatch) {
               const exportList = exportListMatch[1];
-              const exports = exportList.split(",").map((e) => e.trim());
+              const exports = exportList
+                .split(",")
+                .map((e) => e.trim())
+                .filter(Boolean);
               for (const exp of exports) {
                 const [originalName, alias] = exp.includes(" as ")
                   ? exp.split(" as ").map((s) => s.trim())

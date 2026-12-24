@@ -183,7 +183,9 @@ export const transformServerFunctions = (
 
     // Generate completely new code for SSR
     const s = new MagicString("");
-    const hasDefExport = hasDefaultExport(code, normalizedId);
+    const hasDefExport =
+      hasDefaultExport(code, normalizedId) ||
+      exportInfo.localBindings.has("default");
     if (allExports.size > 0 || hasDefExport) {
       if (environment === "ssr") {
         s.append('import { createServerReference } from "rwsdk/__ssr";\n\n');
@@ -225,10 +227,12 @@ export const transformServerFunctions = (
         let source: "action" | "query" = "action";
 
         // Try to find if this export is a serverQuery or serverAction call to extract the method
+        // This also matches inside `export const`, so it covers inline exports and export lists
+        const binding = exportInfo.localBindings.get(name) ?? name;
         const patterns = [
-          `export const ${name} = serverQuery($$$, { method: "$METHOD" })`,
-          `export const ${name} = serverQuery($$$)`,
-          `export const ${name} = serverAction($$$)`,
+          `const ${binding} = serverQuery($$$, { method: "$METHOD" })`,
+          `const ${binding} = serverQuery($$$)`,
+          `const ${binding} = serverAction($$$)`,
         ];
 
         for (const pattern of patterns) {
@@ -270,10 +274,12 @@ export const transformServerFunctions = (
     if (hasDefExport) {
       let method: string | undefined;
       let source: "action" | "query" = "action";
+      const binding = exportInfo.localBindings.get("default");
+      const declaration = binding ? `const ${binding} =` : "export default";
       const patterns = [
-        `export default serverQuery($$$, { method: "$METHOD" })`,
-        `export default serverQuery($$$)`,
-        `export default serverAction($$$)`,
+        `${declaration} serverQuery($$$, { method: "$METHOD" })`,
+        `${declaration} serverQuery($$$)`,
+        `${declaration} serverAction($$$)`,
       ];
 
       for (const pattern of patterns) {
@@ -481,7 +487,7 @@ export const transformServerFunctions = (
     for (const name of exportInfo.localFunctions) {
       if (
         name === "__defaultServerFunction__" ||
-        name === "default" ||
+        (name === "default" && !exportInfo.localBindings.has("default")) ||
         name === defaultFunctionName
       )
         continue;
