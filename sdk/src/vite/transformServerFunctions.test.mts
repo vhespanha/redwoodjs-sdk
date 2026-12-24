@@ -299,6 +299,46 @@ export { getProject, search as searchProjects, upvote, getDefault as default };
         },
       );
 
+      it("reads a single-quoted method", () => {
+        const code = transformActions(
+          `"use server";
+const search = serverQuery(async () => {}, { method: 'POST' });
+export { search, search as default };
+`,
+          "client",
+        );
+        expect(code).toContain(`"search", "POST", "query")`);
+        expect(code).toContain(`"default", "POST", "query")`);
+      });
+
+      it("ignores a nested variable with the same name", () => {
+        expect(
+          transformActions(
+            `"use server";
+async function load() {}
+function helper() {
+  const load = serverQuery(async () => {});
+}
+export { load };
+`,
+            "client",
+          ),
+        ).toContain(`createServerReference("/actions.ts", "load");`);
+      });
+
+      it("does not treat a `$A` name as a wildcard", () => {
+        expect(
+          transformActions(
+            `"use server";
+const other = serverQuery(async () => {});
+const $A = serverAction(async () => {});
+export { other, $A as save };
+`,
+            "client",
+          ),
+        ).toContain(`createServerReference("/actions.ts", "save", "POST");`);
+      });
+
       it.each(["client", "ssr", "worker"] as const)(
         "ignores a trailing comma (%s)",
         (environment) => {
