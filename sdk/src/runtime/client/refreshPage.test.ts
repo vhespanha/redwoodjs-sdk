@@ -7,7 +7,10 @@ vi.mock("react-server-dom-webpack/client.browser", () => ({
   createFromReadableStream,
 }));
 
-import { beginPendingNavigation } from "./navigationState";
+import {
+  abortPendingNavigation,
+  beginPendingNavigation,
+} from "./navigationState";
 import { countRscPayload, refreshPage } from "./refreshPage";
 
 const href = "http://localhost/inbox?folder=all#row-5";
@@ -98,6 +101,83 @@ describe("refreshPage", () => {
     });
   });
 
+  // The app changed the URL itself, for example to save a filter.
+  const appUrl = "http://localhost/inbox?folder=unread";
+  const appSetsUrl = (url: string) => {
+    window.location.href = url;
+  };
+
+  it.each([200, 500])(
+    "requests the new URL when the app changed it before a %i response",
+    async (status) => {
+      fetch.mockImplementationOnce(async () => {
+        appSetsUrl(appUrl);
+        return new Response("old URL", { status });
+      });
+      fetch.mockResolvedValueOnce(new Response("new URL"));
+
+      await refresh();
+
+      expect(fetch.mock.calls.map(([url]) => String(url))).toEqual([
+        "http://localhost/inbox?folder=all&__rsc=#row-5",
+        "http://localhost/inbox?folder=unread&__rsc=",
+      ]);
+      expect(setRscPayload).toHaveBeenCalledExactlyOnceWith(
+        expect.any(Promise),
+        { source: "refresh", href: appUrl },
+      );
+      expect(await setRscPayload.mock.calls[0]![0]).toEqual({
+        node: "new URL",
+      });
+    },
+  );
+
+  it("requests the new URL when the app changed it while the body was being received", async () => {
+    const body = new ReadableStream(
+      {
+        async pull(controller) {
+          appSetsUrl(appUrl);
+          controller.enqueue(new TextEncoder().encode("old URL"));
+          controller.close();
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    fetch.mockResolvedValueOnce(new Response(body));
+    fetch.mockResolvedValueOnce(new Response("new URL"));
+
+    await refresh();
+
+    expect(setRscPayload).toHaveBeenCalledTimes(1);
+    expect(await setRscPayload.mock.calls[0]![0]).toEqual({ node: "new URL" });
+  });
+
+  it("does not request again when only the hash changed", async () => {
+    fetch.mockImplementationOnce(async () => {
+      appSetsUrl("http://localhost/inbox?folder=all#row-6");
+      return new Response("page");
+    });
+
+    await refresh();
+
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(setRscPayload).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects instead of requesting without end when the app keeps changing the URL", async () => {
+    let changes = 0;
+    fetch.mockImplementation(async () => {
+      if (++changes > 50) {
+        throw new Error("requested without end");
+      }
+      appSetsUrl(`http://localhost/inbox?change=${changes}`);
+      return new Response("page");
+    });
+
+    await expect(refresh()).rejects.toThrow("the page URL kept changing");
+    expect(setRscPayload).not.toHaveBeenCalled();
+  });
+
   it.each([200, 500])(
     "ignores a %i response once the user has navigated away",
     async (status) => {
@@ -126,6 +206,19 @@ describe("refreshPage", () => {
     navigateTo("http://localhost/sent");
 
     await expect(done).resolves.toBeUndefined();
+    expect(setRscPayload).not.toHaveBeenCalled();
+  });
+
+  it("stays discarded when that navigation is aborted", async () => {
+    fetch.mockImplementationOnce(async () => {
+      navigateTo("http://localhost/sent");
+      abortPendingNavigation();
+      return new Response("page");
+    });
+
+    await refresh();
+
+    expect(fetch).toHaveBeenCalledTimes(1);
     expect(setRscPayload).not.toHaveBeenCalled();
   });
 });

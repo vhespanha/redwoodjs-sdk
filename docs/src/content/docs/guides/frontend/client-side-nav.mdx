@@ -251,7 +251,8 @@ export function LiveUpdates() {
 - The scroll position is kept. Focus, form input and component state survive, as with any React re-render.
 - It commits in a React transition, so content already on screen inside a `<Suspense>` boundary stays visible while its new data loads, instead of being replaced by the fallback.
 - It never uses a [prefetched](#prefetching-routes) response, so it always shows current data. As after any navigation, the page's `x-prefetch` links are fetched again once the refresh commits.
-- It does not show [navigation loading UI](#showing-loading-ui-during-pending-navigation). If the user navigates elsewhere while a refresh is in flight, the refresh is discarded. A refresh called while a navigation is pending waits for it.
+- It does not show [navigation loading UI](#showing-loading-ui-during-pending-navigation). If the user navigates elsewhere (a link, `navigate()` or back/forward) while a refresh is in flight, the refresh is discarded. A refresh called while a navigation is pending waits for it.
+- If your code changes the URL while a refresh is in flight, for example with `history.replaceState` to save a filter, the page is requested again at the new URL. A change to only the hash needs no new request.
 - Calls made while a refresh is in flight are combined into one more refresh after it, so the page ends up with data requested after the last call.
 - The new page is applied once its response has been received in full. If a server function re-renders the page in the meantime, the refresh is requested again, so it cannot bring back older data.
 
@@ -259,6 +260,7 @@ export function LiveUpdates() {
 
 - The request fails, for example because the network is down or the connection drops midway.
 - The server responds with an HTTP error status, such as 404 or 500. Unlike a navigation, this does not reload the page and does not call `handleResponse`.
+- Your code keeps changing the URL, so that it is different after each of five requests in a row.
 - It is called before the page has hydrated, for example at module scope or directly in an effect that runs on the first render. Call it from an event handler or subscription, as above.
 
 A server component that throws while rendering does not always change the response status. Such an error reaches your error boundaries, as after a server function.

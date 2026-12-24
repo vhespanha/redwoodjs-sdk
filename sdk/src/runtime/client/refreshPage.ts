@@ -2,7 +2,7 @@ import { createFromReadableStream } from "react-server-dom-webpack/client.browse
 
 import {
   isSameNavigationDocumentUrl,
-  subscribeNavigationState,
+  subscribeNavigationStart,
 } from "./navigationState.js";
 import type {
   CallServerCallback,
@@ -17,12 +17,17 @@ export function countRscPayload() {
   payloadCount++;
 }
 
+// How often a refresh requests the page before it gives up, if the app changes
+// the URL during every request.
+const MAX_URLS_PER_REFRESH = 5;
+
 /**
  * Requests the current page for `refresh()` and commits it.
  *
  * Follows a redirect with a full page load. Rejects without touching the page
  * if the request fails or the server answers with an error status. Does
- * nothing if the user navigates elsewhere in the meantime.
+ * nothing if the user navigates elsewhere in the meantime. If the app changes
+ * the URL itself, requests the page again at the new URL.
  */
 export async function refreshPage({
   callServer,
@@ -31,23 +36,42 @@ export async function refreshPage({
   callServer: CallServerCallback;
   setRscPayload: TransportContext["setRscPayload"];
 }): Promise<void> {
-  const pageUrl = new URL(window.location.href);
-  const url = new URL(pageUrl.href);
-  url.searchParams.set("__rsc", "");
+  let pageUrl = new URL(window.location.href);
+  let urlCount = 1;
 
-  const hasNavigatedAway = () =>
-    !isSameNavigationDocumentUrl(pageUrl, window.location.href);
-
+  // Only the SDK's own navigations discard a refresh. The app may change the
+  // URL with the History API, for example to save a filter, and still needs
+  // the new data.
   const abortController = new AbortController();
-  const unsubscribe = subscribeNavigationState(() => {
-    if (hasNavigatedAway()) {
+  const { signal } = abortController;
+  const unsubscribe = subscribeNavigationStart((toUrl) => {
+    if (!isSameNavigationDocumentUrl(pageUrl, toUrl)) {
       abortController.abort();
     }
   });
 
+  // Returns whether the page must be requested again at a new URL.
+  const followUrlChange = () => {
+    const currentUrl = new URL(window.location.href);
+    if (isSameNavigationDocumentUrl(pageUrl, currentUrl)) {
+      return false;
+    }
+
+    if (++urlCount > MAX_URLS_PER_REFRESH) {
+      throw new Error(
+        "RedwoodSDK: refresh() gave up because the page URL kept changing.",
+      );
+    }
+
+    pageUrl = currentUrl;
+    return true;
+  };
+
   try {
-    while (!hasNavigatedAway()) {
+    while (true) {
       const payloadCountAtRequest = payloadCount;
+      const url = new URL(pageUrl.href);
+      url.searchParams.set("__rsc", "");
 
       // A refresh must show current server data, so it skips the navigation
       // cache, and the browser's HTTP cache in case the page is cacheable.
@@ -55,11 +79,14 @@ export async function refreshPage({
         method: "GET",
         redirect: "manual",
         cache: "reload",
-        signal: abortController.signal,
+        signal,
       });
 
-      if (hasNavigatedAway()) {
-        return;
+      signal.throwIfAborted();
+      if (followUrlChange()) {
+        // An error or redirect for the previous URL no longer matters either.
+        response.body?.cancel().catch(() => {});
+        continue;
       }
 
       // With `redirect: "manual"` the browser hides a redirect: its status
@@ -91,6 +118,11 @@ export async function refreshPage({
       }) as Promise<RscActionResponse<unknown>>;
       await payload;
 
+      signal.throwIfAborted();
+      if (followUrlChange()) {
+        continue;
+      }
+
       // context(vhespanha, 22 Dec 2026): A server function or navigation
       // rendered while this response was on its way, possibly with newer data
       // (such as the row the user just added). Ask again instead of
@@ -99,14 +131,12 @@ export async function refreshPage({
         continue;
       }
 
-      if (!hasNavigatedAway()) {
-        setRscPayload(payload, { source: "refresh", href: pageUrl.href });
-      }
+      setRscPayload(payload, { source: "refresh", href: pageUrl.href });
       return;
     }
   } catch (error) {
     // The refresh no longer matters, whether it was aborted or failed.
-    if (!hasNavigatedAway()) {
+    if (!signal.aborted) {
       throw error;
     }
   } finally {

@@ -7,6 +7,7 @@ import {
 import {
   getNavigationSnapshot,
   resetNavigationStateForTests,
+  subscribeNavigationStart,
 } from "./navigationState";
 import { HISTORY_STATE_SCROLL_KEY } from "./scrollRestoration";
 
@@ -352,6 +353,23 @@ describe("full-reload opt-out (data-reload and shouldIntercept)", () => {
     expect(replaceSpy).toHaveBeenCalledWith("/admin");
     expect(window.location.href).toBe("http://localhost/");
     expect((globalThis as any).__rsc_callServer).not.toHaveBeenCalled();
+  });
+
+  it("shouldIntercept returning false on back/forward still discards a refresh", async () => {
+    const onNavigationStart = vi.fn();
+    const unsubscribe = subscribeNavigationStart(onNavigationStart);
+    initClientNavigation({ shouldIntercept: () => false });
+
+    Object.assign(window.location, {
+      href: "http://localhost/about",
+      pathname: "/about",
+    });
+    await capturedPopstateHandler!();
+    unsubscribe();
+
+    expect(onNavigationStart).toHaveBeenCalledExactlyOnceWith(
+      new URL("http://localhost/about"),
+    );
   });
 
   it("shouldIntercept returning true on navigate() allows normal soft navigation", async () => {

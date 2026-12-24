@@ -11,6 +11,7 @@ import {
   configureNavigationRecovery,
   getNavigationSnapshot,
   isPendingNavigationCommit,
+  notifyNavigationStart,
   recoverFromNavigationError,
   type NavigationErrorArgs,
   type NavigationTimeoutArgs,
@@ -253,14 +254,16 @@ export async function navigate(
  * Content inside Suspense boundaries stays visible while its new data loads.
  * The response is never taken from the navigation prefetch cache. If the user
  * navigates elsewhere while a refresh is in flight, the refresh is discarded;
- * a refresh called during a navigation waits for it. Calls made while a
- * refresh is in flight are combined into one more refresh after it, so the
- * page ends up with data requested after the last call.
+ * a refresh called during a navigation waits for it. If the app changes the URL
+ * itself, for example with `history.replaceState`, the page is requested again
+ * at the new URL. Calls made while a refresh is in flight are combined into one
+ * more refresh after it, so the page ends up with data requested after the last
+ * call.
  *
  * The promise resolves once the whole new payload has been received. It rejects,
  * leaving the page as it is, if the request fails, if the server responds with
- * an HTTP error status, or if called before the page has hydrated. A redirect
- * response is followed with a full page load.
+ * an HTTP error status, if the app keeps changing the URL, or if called before
+ * the page has hydrated. A redirect response is followed with a full page load.
  *
  * @example
  * import { refresh } from "rwsdk/client";
@@ -420,6 +423,8 @@ export function initClientNavigation(opts: ClientNavigationOptions = {}) {
     if (!shouldInterceptNavigation(opts, toUrl, fromUrl)) {
       // Let the browser finish the back/forward navigation as a full document
       // load so the target's Document and client program are loaded fresh.
+      // A refresh in flight must not render the target into this document.
+      notifyNavigationStart(toUrl);
       window.location.href = window.location.href;
       return;
     }

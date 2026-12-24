@@ -1,4 +1,5 @@
 import {
+  type Page,
   poll,
   setupPlaygroundEnvironment,
   testDevAndDeploy,
@@ -173,5 +174,85 @@ testDevAndDeploy(
       expect(await page.content()).toContain("About Page");
       return true;
     });
+  }),
+);
+
+type HTTPRequest = Awaited<ReturnType<Page["waitForRequest"]>>;
+
+// Starts a refresh and holds its first request, so a test can change the URL
+// while the refresh is in flight.
+async function refreshAndHold(page: Page) {
+  let resolveHeld!: (request: HTTPRequest) => void;
+  const held = new Promise<HTTPRequest>((resolve) => {
+    resolveHeld = resolve;
+  });
+  let isHeld = false;
+
+  await page.setRequestInterception(true);
+  page.on("request", (request) => {
+    if (!isHeld && new URL(request.url()).searchParams.has("__rsc")) {
+      isHeld = true;
+      resolveHeld(request);
+      return;
+    }
+    void request.continue();
+  });
+
+  await page.evaluate(() => {
+    document.cookie = "refresh-message=updated; path=/refresh";
+    window.dispatchEvent(new Event("app:refresh"));
+  });
+  return await held;
+}
+
+testDevAndDeploy(
+  "refresh() renders the new URL when the app changed it in the meantime",
+  withFreshPage(async (page, url) => {
+    await page.goto(new URL("/refresh", url).href);
+    await waitForHydration(page);
+    // Let the page's own prefetch finish, so the held request is the refresh.
+    await page.waitForNetworkIdle();
+
+    const request = await refreshAndHold(page);
+    await page.evaluate(() => {
+      history.replaceState(history.state, "", "/refresh?filter=unread");
+    });
+    await request.continue();
+
+    await poll(async () => {
+      expect(await page.$eval("#server-message", (el) => el.textContent)).toBe(
+        "updated",
+      );
+      expect(await page.$eval("#server-filter", (el) => el.textContent)).toBe(
+        "unread",
+      );
+      return true;
+    });
+    expect(new URL(page.url()).search).toBe("?filter=unread");
+  }),
+);
+
+testDevAndDeploy(
+  "refresh() is discarded when the user navigates to another page",
+  withFreshPage(async (page, url) => {
+    await page.goto(new URL("/refresh", url).href);
+    await waitForHydration(page);
+    await page.waitForNetworkIdle();
+
+    const request = await refreshAndHold(page);
+    await page.evaluate(() => {
+      const link = document.createElement("a");
+      link.href = "/about";
+      document.body.appendChild(link);
+      link.click();
+    });
+    await poll(async () => {
+      expect(await page.$eval("h1", (el) => el.textContent)).toBe("About Page");
+      return true;
+    });
+
+    // The navigation aborted the request.
+    expect(request.failure()?.errorText).toBe("net::ERR_ABORTED");
+    expect(new URL(page.url()).pathname).toBe("/about");
   }),
 );

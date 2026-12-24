@@ -31,6 +31,7 @@ async function ServerDetails({ message }: { message: string }) {
 
 export function Refresh({ request }: RequestInfo) {
   const message = readCookie(request, "refresh-message") ?? "initial";
+  const filter = new URL(request.url).searchParams.get("filter") ?? "none";
 
   return (
     <main>
@@ -41,6 +42,7 @@ export function Refresh({ request }: RequestInfo) {
       <h1>Refresh</h1>
       <input id="refresh-input" aria-label="Draft" />
       <p id="server-message">{message}</p>
+      <p id="server-filter">{filter}</p>
       {/* Two sections that wait for new data on every refresh: one on the
           server, one in the browser. */}
       <Suspense fallback={<p className="details-fallback">Loading...</p>}>
