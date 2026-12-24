@@ -1,11 +1,18 @@
 import { renderToReadableStream as baseRenderToRscStream } from "react-server-dom-webpack/server.edge";
 import { createClientManifest } from "./createClientManifest.js";
+import { settlePageRouteAtStreamEnd } from "./settlePageRouteAtStreamEnd.js";
 import type { RwContext } from "../lib/types.js";
 
 export const renderToRscStream = ({
+  pageRouteResolved,
+  rejectOnError = false,
   input,
   onError,
 }: {
+  /** Settled when the render ends, in case the page never runs. */
+  pageRouteResolved?: RwContext["pageRouteResolved"];
+  /** If the page never ran, reject with the first render error, if any. */
+  rejectOnError?: boolean;
   input: {
     node: React.ReactNode;
     actionResult: unknown;
@@ -30,7 +37,24 @@ export const renderToRscStream = ({
     ...payload,
   };
 
-  return baseRenderToRscStream(wrappedInput, createClientManifest(), {
-    onError,
+  let firstError: { error: unknown } | undefined;
+
+  const stream = baseRenderToRscStream(wrappedInput, createClientManifest(), {
+    onError: (error: unknown) => {
+      firstError ??= { error };
+      onError?.(error);
+    },
+  });
+
+  if (!pageRouteResolved) {
+    return stream;
+  }
+
+  return settlePageRouteAtStreamEnd(stream, pageRouteResolved, () => {
+    if (rejectOnError && firstError) {
+      pageRouteResolved.reject(firstError.error);
+    } else {
+      pageRouteResolved.resolve();
+    }
   });
 };
