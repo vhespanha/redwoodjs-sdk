@@ -23,6 +23,28 @@ describe("SSR Inter-Module Imports", () => {
   );
 
   testDevAndDeploy(
+    "server-renders and hydrates class components exported inline",
+    async ({ page, url }) => {
+      const response = await page.goto(url);
+      expect(response?.ok()).toBe(true);
+
+      const html = await response!.text();
+      expect(html).toContain('<button id="class-counter">0</button>');
+      expect(html).toContain('<button id="default-class-counter">0</button>');
+
+      await waitForHydration(page);
+
+      for (const selector of ["#class-counter", "#default-class-counter"]) {
+        await page.click(selector);
+        await poll(async () => {
+          expect(await page.$eval(selector, (el) => el.textContent)).toBe("1");
+          return true;
+        });
+      }
+    },
+  );
+
+  testDevAndDeploy(
     "it should correctly render messages from client utils",
     async ({ page, url }) => {
       await page.goto(url);

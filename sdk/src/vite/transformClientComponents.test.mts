@@ -21,6 +21,35 @@ export { R_Theme as Theme, P_ThemeContext as ThemeContext };`,
     );
   });
 
+  it("transforms class components", async () => {
+    expect(
+      await transform(`"use client"
+
+import { Component } from "react";
+
+export class First extends Component {
+  render() {
+    return jsx('div', { children: 'Hello' });
+  }
+}
+
+export default class Second extends Component {
+  render() {
+    return jsx('div', { children: 'Hello' });
+  }
+}
+`),
+    ).toEqual(
+      `import { ssrLoadModule } from "rwsdk/__ssr_bridge";
+import { registerClientReference } from "rwsdk/worker";
+const SSRModule = await ssrLoadModule("/test/file.tsx");
+const First = registerClientReference(SSRModule, "/test/file.tsx", "First");
+export { First };
+export default registerClientReference(SSRModule, "/test/file.tsx", "default");
+`,
+    );
+  });
+
   it("transforms arrow function component", async () => {
     expect(
       (await transform(`"use client"

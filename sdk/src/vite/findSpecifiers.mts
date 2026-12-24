@@ -279,6 +279,34 @@ export function findExports(
         logger("Error processing export pattern %s: %O", pattern, err);
       }
     }
+
+    // Type parameters, heritage clauses, decorators and `abstract` each change
+    // a class's syntax tree, so no small set of patterns covers every form.
+    for (const statement of root.root().children()) {
+      if (statement.kind() !== "export_statement") continue;
+
+      const declaration = statement.field("declaration");
+      const kind = declaration?.kind();
+      if (
+        kind !== "class_declaration" &&
+        kind !== "abstract_class_declaration"
+      ) {
+        continue;
+      }
+
+      const isDefault = statement
+        .children()
+        .some((child) => child.kind() === "default");
+      const name = isDefault ? "default" : declaration?.field("name")?.text();
+      if (!name) continue;
+
+      const key = isDefault ? "default:true:default" : `${name}:false:named`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+
+      results.push({ name, isDefault });
+      logger("Found class export: %s", name);
+    }
   } catch (err) {
     logger("Error parsing code for exports: %O", err);
   }
