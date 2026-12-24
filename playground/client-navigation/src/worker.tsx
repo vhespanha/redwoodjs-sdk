@@ -3,6 +3,8 @@ import { defineApp } from "rwsdk/worker";
 
 import { Document } from "@/app/Document";
 import { About } from "@/app/pages/About";
+import { HashNavigation } from "@/app/pages/HashNavigation";
+import { HashTarget } from "@/app/pages/HashTarget";
 import { Home } from "@/app/pages/Home";
 import { List } from "@/app/pages/List";
 import { SuspensePageOne } from "@/app/pages/SuspensePageOne";
@@ -20,6 +22,17 @@ export default defineApp([
     route("/", Home),
     route("/about", About),
     route("/list", List),
+    route("/hash-navigation", HashNavigation),
+    route("/hash-target", () => <HashTarget title="Hash Target" />),
+    route("/hash-error", [
+      ({ response }) => {
+        response.status = 500;
+      },
+      () => <HashTarget title="Hash Error" />,
+    ]),
+    route("/hash-redirect", ({ request }) =>
+      Response.redirect(new URL("/hash-target", request.url), 302),
+    ),
     route("/orders", ({ request }) => {
       const nextUrl = new URL(request.url);
       const page = Number(nextUrl.searchParams.get("page") ?? "1");

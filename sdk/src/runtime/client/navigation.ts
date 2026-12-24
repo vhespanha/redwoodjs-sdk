@@ -11,6 +11,7 @@ import {
   configureNavigationRecovery,
   getNavigationSnapshot,
   isPendingNavigationCommit,
+  loadDocument,
   recoverFromNavigationError,
   type NavigationErrorArgs,
   type NavigationTimeoutArgs,
@@ -339,7 +340,7 @@ export function initClientNavigation(opts: ClientNavigationOptions = {}) {
     if (!shouldInterceptNavigation(opts, toUrl, fromUrl)) {
       // Let the browser finish the back/forward navigation as a full document
       // load so the target's Document and client program are loaded fresh.
-      window.location.href = window.location.href;
+      loadDocument(window.location.href);
       return;
     }
 
@@ -410,7 +411,7 @@ export function initClientNavigation(opts: ClientNavigationOptions = {}) {
       // Redirect to the current page (window.location) to show the error
       // This means the page that produced the error is called twice.
       abortPendingNavigation();
-      window.location.href = window.location.href;
+      loadDocument(window.location.href);
       return false;
     }
     return true;
