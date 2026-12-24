@@ -66,6 +66,33 @@ export function configureNavigationRecovery(options: {
   navigationErrorHandler = options.onError ?? null;
 }
 
+/**
+ * Loads `href` with a full page load, even when it is already the current URL.
+ *
+ * Navigating to a URL that differs from the current one only by its hash, or
+ * not at all, scrolls instead of loading if the target has a hash. Client
+ * navigation updates the URL before it fetches, so falling back to a full page
+ * load runs into this.
+ */
+export function loadDocument(href: string) {
+  if (
+    href.includes("#") &&
+    isSameNavigationDocumentUrl(href, window.location.href)
+  ) {
+    // context(vhespanha, 23 Dec 2026): Change the URL of the current history
+    // entry first, so that replacing it is a real load. `location.reload()`
+    // would also load the page, but restores the scroll position of the old
+    // page instead of scrolling to the hash.
+    const url = new URL(window.location.href);
+    url.searchParams.append("__rwsdk_reload", "");
+    window.history.replaceState(null, "", url);
+    window.location.replace(href);
+    return;
+  }
+
+  window.location.assign(href);
+}
+
 // context(justinvdm, 30 Jul 2026): One recovery policy for a navigation that
 // failed — whether the watchdog timed out or the fetch/commit threw. The
 // default is a hard navigation to the intended URL, which always lands on
@@ -82,7 +109,7 @@ export function recoverFromNavigationError(args: NavigationErrorArgs) {
     "[rwsdk] client navigation failed — recovering with a full page load",
     args.error,
   );
-  window.location.assign(args.href);
+  loadDocument(args.href);
 }
 
 function clearNavigationTimeout() {
@@ -115,7 +142,7 @@ function armNavigationTimeout(pending: PendingNavigationInternal) {
       return;
     }
 
-    window.location.assign(href);
+    loadDocument(href);
   }, navigationTimeoutMs);
 }
 
