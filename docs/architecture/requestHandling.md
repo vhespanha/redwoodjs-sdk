@@ -35,9 +35,9 @@ The framework solves this using a combination of a deferred promise and controll
 3.  **Throwing and Signaling:** The wrapper then `throws` the `Response` object. This action immediately aborts React's rendering process.
 4.  **Top-Level Catch:** The thrown `Response` propagates up and is caught by a top-level error handler in the main fetch dispatcher, which then returns the `Response` directly to the client.
 
-A layout can keep the page from running, for example by returning a login form instead of `children`. The page then never settles the promise, so `renderToRscStream` does it when the RSC stream ends. Until then the page could still run, so a response without its page waits for the whole RSC render. If a component threw on a client-side navigation, the promise is rejected with that error: the request fails, and the client loads the document instead.
-
 This mechanism provides a robust way to break out of the asynchronous rendering flow and allows any component in the tree to trigger a standard HTTP response.
+
+A layout can keep the page from running, for example by returning a login form instead of `children`. The page then never settles the promise, so `renderToRscStream` does it when the RSC stream ends. Until then the page could still run, so a response without its page waits for the whole RSC render. If a component threw on a client-side navigation, the promise is rejected with that error: the request fails, and the client loads the document instead.
 
 ### Follow-up for the next major release
 
